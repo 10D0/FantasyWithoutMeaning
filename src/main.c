@@ -1,10 +1,16 @@
+#include <psp2/kernel/processmgr.h>
+
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <math.h>
+#include <psp2/ctrl.h>
 
-void CalculateFrameRate();
 
 int main(int argc, char* argv[]) {
+    //psvDebugScreenInit();
+    /* to enable analog sampling */
+	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+	//SceTouchData touch[SCE_TOUCH_PORT_MAX_NUM];
     // Initialize SDL
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         printf("SDL_Init Error: %s\n", SDL_GetError());
@@ -79,10 +85,12 @@ int main(int argc, char* argv[]) {
 
     Uint32 prev_time = SDL_GetTicks(); 
     
+	SceCtrlData ctrl;
     // Game loop     
     while (running) {
-        CalculateFrameRate();
-
+        sceCtrlPeekBufferPositive(0, &ctrl, 1);
+        //CalculateFrameRate();
+        
         // Handle events
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
@@ -99,13 +107,13 @@ int main(int argc, char* argv[]) {
         const Uint8 *keys = SDL_GetKeyboardState(NULL);
         
         // Movement with floating-point positions
-        if(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A])  rect_x -= speed * delta_time;
-        if(keys[SDL_SCANCODE_RIGHT]|| keys[SDL_SCANCODE_D]) rect_x += speed * delta_time;
-        if(keys[SDL_SCANCODE_UP]   || keys[SDL_SCANCODE_W]) rect_y -= speed * delta_time;
-        if(keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) rect_y += speed * delta_time;
+        if(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A] || ctrl.lx < 0x20)  rect_x -= speed * delta_time;
+        if(keys[SDL_SCANCODE_RIGHT]|| keys[SDL_SCANCODE_D] || ctrl.lx > 0xDF) rect_x += speed * delta_time;
+        if(keys[SDL_SCANCODE_UP]   || keys[SDL_SCANCODE_W] || ctrl.ly < 0x20) rect_y -= speed * delta_time;
+        if(keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S] || ctrl.ly > 0xDF) rect_y += speed * delta_time;
         
         // Scaling with center preservation
-        if(keys[SDL_SCANCODE_R])  {
+        if(keys[SDL_SCANCODE_R] || (ctrl.buttons == SCE_CTRL_TRIANGLE && ctrl.buttons != SCE_CTRL_CROSS))  {
             float old_w = rect_w;
             float old_h = rect_h;
             
@@ -120,7 +128,7 @@ int main(int argc, char* argv[]) {
             rect_y -= (rect_h - old_h) / 2;
         }
         
-        if(keys[SDL_SCANCODE_F])  {
+        if(keys[SDL_SCANCODE_F]|| (ctrl.buttons != SCE_CTRL_TRIANGLE && ctrl.buttons == SCE_CTRL_CROSS))  {
             float old_w = rect_w;
             float old_h = rect_h;
             
@@ -136,8 +144,8 @@ int main(int argc, char* argv[]) {
         }
 
         // Rotation
-        if(keys[SDL_SCANCODE_Q]) rotating_angle -= speed * delta_time;
-        if(keys[SDL_SCANCODE_E]) rotating_angle += speed * delta_time;
+        if(keys[SDL_SCANCODE_Q] || (ctrl.buttons == SCE_CTRL_LTRIGGER && ctrl.buttons != SCE_CTRL_RTRIGGER)) rotating_angle -= speed * delta_time;
+        if(keys[SDL_SCANCODE_E] || (ctrl.buttons != SCE_CTRL_LTRIGGER && ctrl.buttons == SCE_CTRL_RTRIGGER)) rotating_angle += speed * delta_time;
 
         // Clear screen
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -169,20 +177,4 @@ int main(int argc, char* argv[]) {
     SDL_Quit();
 
     return 0;
-}
-
-void CalculateFrameRate() {
-    static Uint32 last_time = 0;
-    static int frame_count = 0;
-    static int fps = 0;
-    
-    Uint32 current_time = SDL_GetTicks();
-    frame_count++;
-    
-    if (current_time - last_time > 1000) {
-        fps = frame_count;
-        frame_count = 0;
-        last_time = current_time;
-        SDL_Log("FPS: %d", fps);
-    }
 }
