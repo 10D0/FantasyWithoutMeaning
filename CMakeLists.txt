@@ -13,7 +13,7 @@ else()
     set(IS_VITA_BUILD FALSE)
 endif()
 
-project(lols)
+project(voxels)
 
 if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     # Vita-specific setup
@@ -35,7 +35,11 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11 -Wno-psabi")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -Wno-psabi")
 
-    add_executable(${PROJECT_NAME} src/main.c)
+    add_executable(${PROJECT_NAME} 
+      src/main.c
+      src/customPerlinNoise.c
+      src/customPerlinNoise.h
+    )
     
     target_compile_definitions(${PROJECT_NAME} PRIVATE VITA_BUILD)
     target_link_libraries(${PROJECT_NAME}
@@ -46,8 +50,16 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
         webp 
         webpdemux
         pthread
+        #SDL2_ttf
+        #m
+        #freetype
+        #freetype2
     )
-
+    target_include_directories(${PROJECT_NAME} PRIVATE 
+        "$ENV{VITASDK}/arm-vita-eabi/include/freetype2/freetype"
+        "$ENV{VITASDK}/arm-vita-eabi/include/freetype2"
+        "$ENV{VITASDK}/arm-vita-eabi/include/freetype2/freetype/config"
+    )
     vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME})
     vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} ${PROJECT_NAME}.self
         VERSION ${VITA_VERSION}
@@ -67,12 +79,17 @@ else()
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 
-    add_executable(${PROJECT_NAME} src/main.c)
+    add_executable(${PROJECT_NAME} 
+      src/main.c
+      src/customPerlinNoise.c 
+      src/customPerlinNoise.h
+    )
     
     target_compile_definitions(${PROJECT_NAME} PRIVATE LINUX_BUILD)
     target_link_libraries(${PROJECT_NAME} 
         SDL2::SDL2
         SDL2_image
+        #SDL2_ttf
         m
     )
 endif()
