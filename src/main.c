@@ -8,10 +8,13 @@
 
 #define WINDOW_TITLE "SDl2 voxels"
 #define CHUNK_SIZE 16
-#define WORLD_CHUNKS_X 20  // World size in chunks
-#define WORLD_CHUNKS_Y 15
-#define SCREEN_WIDTH (CHUNK_SIZE * CHUNK_SIZE)  // 256
-#define SCREEN_HEIGHT (CHUNK_SIZE * CHUNK_SIZE) // 256
+#define PIXELS_PER_VOXEL 8
+#define WORLD_CHUNKS_X 10
+#define WORLD_CHUNKS_Y 6
+#define WORLD_VOXELS_X (WORLD_CHUNKS_X * CHUNK_SIZE)
+#define WORLD_VOXELS_Y (WORLD_CHUNKS_Y * CHUNK_SIZE)
+#define SCREEN_WIDTH (WORLD_VOXELS_X * PIXELS_PER_VOXEL)
+#define SCREEN_HEIGHT (WORLD_VOXELS_Y * PIXELS_PER_VOXEL)
 
 typedef enum {
     AIR = 0,
@@ -143,10 +146,10 @@ void generate_world(struct Game *game){
     int totalChanks = WORLD_CHUNKS_X * WORLD_CHUNKS_Y;
     game->world->chunks = malloc(sizeof(Chunk)*totalChanks);
 
-    for(int chunks_y = 0; chunks_y < WORLD_CHUNKS_Y; chunks_y++){
-        for(int chunks_x = 0; chunks_x < WORLD_CHUNKS_X; chunks_x++){
-            Chunk *chunk = &game->world->chunks[chunks_x+chunks_y*WORLD_CHUNKS_X];
-            
+    for(int chunks_y = 0; chunks_y < game->world->height; chunks_y++){
+        for(int chunks_x = 0; chunks_x < game->world->width; chunks_x++){
+            Chunk *chunk = &game->world->chunks[chunks_x+chunks_y*game->world->width];
+
             for(int voxels_y = 0; voxels_y < CHUNK_SIZE; voxels_y++){
                 for(int voxels_x = 0; voxels_x < CHUNK_SIZE; voxels_x++){
                     int worldY = chunks_y * CHUNK_SIZE + voxels_y;
@@ -154,16 +157,41 @@ void generate_world(struct Game *game){
                     
                     //chunk->voxels[voxels_x][voxels_y].materialType = (int)perlin2d(worldX, worldY, CHUNK_SIZE, MATERIAL_COUNT-AIR, game->seed)%MATERIAL_COUNT-AIR;
                     
-                    // Simple terrain pattern
-                    if (worldY > (SCREEN_HEIGHT - noise2d(voxels_x, voxels_y, game->seed)) / 2) {
-                        chunk->voxels[voxels_x][voxels_y].materialType = STONE;
-                    } else if (worldY > (SCREEN_HEIGHT - noise2d(voxels_x, voxels_y, game->seed)) / 3) {
-                        chunk->voxels[voxels_x][voxels_y].materialType = DIRT;
-                    } else if (worldY > (SCREEN_HEIGHT - noise2d(voxels_x, voxels_y, game->seed)) / 4) {
-                        chunk->voxels[voxels_x][voxels_y].materialType = SAND;
-                    } else {
-                        chunk->voxels[voxels_x][voxels_y].materialType = AIR;
+                    int noise = (int)perlin2d(worldX, worldY,CHUNK_SIZE,(MATERIAL_COUNT-AIR), game->seed)%(MATERIAL_COUNT-AIR);
+                    if(worldY<SCREEN_HEIGHT/5){
+                        int val = rand()%2; 
+                        if(val==0)
+                            chunk->voxels[voxels_x][voxels_y].materialType = SAND;
+                        else
+                            chunk->voxels[voxels_x][voxels_y].materialType = noise;
                     }
+                    else if(worldY<SCREEN_HEIGHT/2){
+                        int val = rand()%5; 
+                        if(val==0)
+                            chunk->voxels[voxels_x][voxels_y].materialType = SAND;
+                        else if (val == 1)
+                            chunk->voxels[voxels_x][voxels_y].materialType = DIRT;
+                        else
+                            chunk->voxels[voxels_x][voxels_y].materialType = noise;
+                    }
+                    else{
+                        int val = rand()%2; 
+                        if(val==0)
+                            chunk->voxels[voxels_x][voxels_y].materialType = STONE;
+                        else
+                            chunk->voxels[voxels_x][voxels_y].materialType = noise; 
+                    }
+
+                    // Simple terrain pattern
+                    // if (((int)noise2d(worldX, worldY, game->seed))%(MATERIAL_COUNT-AIR)==AIR) {
+                       
+                    // } else if (worldY > (SCREEN_HEIGHT - noise2d(voxels_x, worldY, game->seed)) / 3) {
+                    //     chunk->voxels[voxels_x][voxels_y].materialType = DIRT;
+                    // } else if (worldY > (SCREEN_HEIGHT - noise2d(voxels_x, worldY, game->seed)) / 4) {
+                    //     chunk->voxels[voxels_x][voxels_y].materialType = SAND;
+                    // } else {
+                    //     chunk->voxels[voxels_x][voxels_y].materialType = AIR;
+                    // }
                     
                     chunk->voxels[voxels_x][voxels_y].health = 100;
                     chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY >SCREEN_HEIGHT/2); // Example
@@ -175,18 +203,31 @@ void generate_world(struct Game *game){
 
 void draw_world(struct Game* game) {
     World *world = game->world;
-    for(int chunks_y = 0; chunks_y < SCREEN_HEIGHT; chunks_y++){
-        for(int chunks_x = 0; chunks_x < SCREEN_WIDTH; chunks_x++){
-            Chunk *chunk = &game->world->chunks[chunks_x+chunks_y*WORLD_CHUNKS_X];
+    for(int cy = 0; cy < world->height; cy++) {
+        for(int cx = 0; cx < world->width; cx++) {
+            Chunk *chunk = &world->chunks[cx + cy * world->width];
             
-            for(int voxels_y = 0; voxels_y < CHUNK_SIZE; voxels_y++){
-                for(int voxels_x = 0; voxels_x < CHUNK_SIZE; voxels_x++){
-                    int screenX = chunks_x * CHUNK_SIZE + voxels_x;
-                    int screenY = chunks_y * CHUNK_SIZE + voxels_y;
+            for(int vy = 0; vy < CHUNK_SIZE; vy++) {
+                for(int vx = 0; vx < CHUNK_SIZE; vx++) {
+                    Voxel* voxel = &chunk->voxels[vx][vy];
+                    if (voxel->materialType == AIR) continue;
 
-                    if (chunk->voxels[chunks_x][chunks_y].materialType == AIR) continue;
+                    int worldX = cx * CHUNK_SIZE + vx;
+                    int worldY = cy * CHUNK_SIZE + vy;
+                    
+                    // Calculate screen position with scaling
+                    int screenX = worldX * PIXELS_PER_VOXEL;
+                    int screenY = worldY * PIXELS_PER_VOXEL;
+                    
+                    // Draw scaled voxel
+                    SDL_Rect rect = {
+                        .x = screenX,
+                        .y = screenY,
+                        .w = PIXELS_PER_VOXEL,
+                        .h = PIXELS_PER_VOXEL
+                    };
 
-                    switch (chunk->voxels[chunks_x][chunks_y].materialType) {
+                    switch (voxel->materialType) {
                         case STONE:
                             SDL_SetRenderDrawColor(game->renderer, 120, 120, 120, 255);
                             break;
@@ -196,10 +237,9 @@ void draw_world(struct Game* game) {
                         case SAND:
                             SDL_SetRenderDrawColor(game->renderer, 194, 178, 128, 255);
                             break;
-                        default:
-                            continue; // Skip unknown materials
+                        default: continue;
                     }
-                    SDL_RenderDrawPoint(game->renderer, screenX, screenY);
+                    SDL_RenderFillRect(game->renderer, &rect);
                 }
             }
         }
