@@ -123,7 +123,13 @@ int main(int argc, char *argv[])
                 if(event.key.keysym.sym == SDLK_ESCAPE) {
                     sdl_cleanup(&game, EXIT_SUCCESS);
                 }
+                // if(event.key.keysym.sym == SDLK_SPACE) {
+                //     for(int i=0;i<500;i++){
+                //         game.
+                //     }
+                // }
             }
+            
         }
         if(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) {
     int offset = (int)(game.player->speed * delta_time) * PIXELS_PER_VOXEL;
@@ -317,7 +323,11 @@ void draw_world(struct Game* game) {
                         .w = PIXELS_PER_VOXEL,
                         .h = PIXELS_PER_VOXEL
                     };
-                    
+                    if(rand()%1000==4){
+                        destroy(voxel->entity);
+                        voxel->materialType=AIR;
+                        voxel->is_dense = false;
+                    }
                     switch (voxel->materialType) {
                         case STONE:
                             SDL_SetRenderDrawColor(game->renderer, 120, 120, 120, 255);
@@ -353,39 +363,44 @@ void free_world(World* world) {
     }
 }
 bool can_move_to(struct Game* game, int offsetX, int offsetY) {
-    // Calculate player's future bounding box
-    int futureX = game->player->x + offsetX;
-    int futureY = game->player->y + offsetY;
-    int futureRight = futureX + 2 * PIXELS_PER_VOXEL - 1;
-    int futureBottom = futureY + 4 * PIXELS_PER_VOXEL - 1;
+    // Player dimensions in pixels
+    const int player_width = 2 * PIXELS_PER_VOXEL;
+    const int player_height = 4 * PIXELS_PER_VOXEL;
     
-    // TODO: make check to sides, not only corners
-    // Check all 4 corners of the player
-    int cornersX[] = {futureX, futureRight, futureX, futureRight};
-    int cornersY[] = {futureY, futureY, futureBottom, futureBottom};
+    // Calculate future bounding box
+    int future_left = game->player->x + offsetX;
+    int future_top = game->player->y + offsetY;
+    int future_right = future_left + player_width - 1;
+    int future_bottom = future_top + player_height - 1;
     
-    for (int i = 0; i < 4; i++) {
-        int voxelX = cornersX[i] / PIXELS_PER_VOXEL;
-        int voxelY = cornersY[i] / PIXELS_PER_VOXEL;
-        
-        // Skip if outside world bounds
-        if (voxelX < 0 || voxelX >= WORLD_VOXELS_X || 
-            voxelY < 0 || voxelY >= WORLD_VOXELS_Y) {
-             return false;//continue;
-        }
-        
-        int chunkX = voxelX / CHUNK_SIZE;
-        int chunkY = voxelY / CHUNK_SIZE;
-        int localVoxelX = voxelX % CHUNK_SIZE;
-        int localVoxelY = voxelY % CHUNK_SIZE;
-        
-        if (chunkX >= 0 && chunkX < WORLD_CHUNKS_X && 
-            chunkY >= 0 && chunkY < WORLD_CHUNKS_Y) {
-            Chunk* chunk = game->world->chunks[chunkX][chunkY];
-            if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
-                return false; // Collision detected
+    // Convert to voxel coordinates
+    int min_voxel_x = future_left / PIXELS_PER_VOXEL;
+    int min_voxel_y = future_top / PIXELS_PER_VOXEL;
+    int max_voxel_x = future_right / PIXELS_PER_VOXEL;
+    int max_voxel_y = future_bottom / PIXELS_PER_VOXEL;
+    
+    // Check all voxels under the player's area
+    for (int y = min_voxel_y; y <= max_voxel_y; y++) {
+        for (int x = min_voxel_x; x <= max_voxel_x; x++) {
+            // Skip if outside world bounds
+            if (x < 0 || x >= WORLD_VOXELS_X || y < 0 || y >= WORLD_VOXELS_Y) {
+                return false;
+            }
+            
+            int chunkX = x / CHUNK_SIZE;
+            int chunkY = y / CHUNK_SIZE;
+            int localVoxelX = x % CHUNK_SIZE;
+            int localVoxelY = y % CHUNK_SIZE;
+            
+            if (chunkX >= 0 && chunkX < WORLD_CHUNKS_X && 
+                chunkY >= 0 && chunkY < WORLD_CHUNKS_Y) {
+                Chunk* chunk = game->world->chunks[chunkX][chunkY];
+                if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
+                    return false; // Collision detected
+                }
             }
         }
     }
+    
     return true; // No collision
 }
