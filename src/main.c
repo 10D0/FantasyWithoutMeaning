@@ -2,114 +2,66 @@
 #include <SDL2/SDL_events.h>
 #include <SDL2/SDL_keycode.h>
 #include <SDL2/SDL_rect.h>
-
+#include <SDL2/SDL_render.h>
 #include <SDL2/SDL_scancode.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
+#include "ecs.h"
+#include "system.h"
+#include "gameData.h"
 #include "customPerlinNoise.h"
 
-#define WINDOW_TITLE "SDl2 voxels"
-#define CHUNK_SIZE 16
-#define PIXELS_PER_VOXEL 8
-#define WORLD_CHUNKS_X 10
-#define WORLD_CHUNKS_Y 5
-#define WORLD_VOXELS_X (WORLD_CHUNKS_X * CHUNK_SIZE)
-#define WORLD_VOXELS_Y (WORLD_CHUNKS_Y * CHUNK_SIZE)
-#define SCREEN_WIDTH (WORLD_VOXELS_X * PIXELS_PER_VOXEL)
-#define SCREEN_HEIGHT (WORLD_VOXELS_Y * PIXELS_PER_VOXEL)
+#ifdef VITA_BUILD
+#include <psp2/kernel/processmgr.h>
+#include <psp2/ctrl.h>
+#include <freetype2/freetype/freetype.h>
+#endif
 
-typedef enum {
-    AIR = 0,
-    STONE,
-    DIRT,
-    SAND,
-    MATERIAL_COUNT
-} materialType;
+ECSWorld *ecsWorld;
+//World *VoxelWordl;
+Game *game;
 
-typedef struct{
-    uint8_t health;
-    const uint8_t max_health;
-} Entity;
 
-void heal(Entity *target, const int8_t heal_amont){
-    if(heal_amont+target->health<target->max_health){
-        target->health+=heal_amont;
-    }else{
-        target->health=target->max_health;
-    }
-}
-void destroy(Entity *target){
-    target = NULL;
-}
-void damage(Entity *target, const int8_t damage_amont){
-    if(target->health-damage_amont<0){
-        destroy(target);
-    }else{
-        target->health-=damage_amont;
-    }
-}
-typedef struct {
-    materialType materialType;
-    Entity *entity;
-    bool is_grounded;
-    bool is_dense;
-} Voxel;
+bool sdl_initialize(Game* game);
+void game_init();
+void sdl_cleanup(Game* game, int exit_status);
 
-typedef struct{
-    Voxel voxels[CHUNK_SIZE][CHUNK_SIZE];
-} Chunk;
-
-typedef struct {
-    Chunk *chunks[WORLD_CHUNKS_X][WORLD_CHUNKS_Y]; 
-} World;
-
-typedef struct {
-    Voxel body[2][4];
-    int x, y;
-    float speed;
-    Entity entity;
-}Player;\
-
-struct Game {
-    SDL_Window* window;
-    SDL_Renderer* renderer;
-    World* world;
-    uint32_t seed;
-    Player *player;
-};
-
-bool sdl_initialize(struct Game* game);
-void sdl_cleanup(struct Game* game, int exit_status);
-
-void generate_world(struct Game* game);
-void draw_world(struct Game* game);
+void generate_world(Game* game);
+void draw_world(Game* game);
 void free_world(World* world);
 
-bool can_move_to(struct Game* game, int offsetX, int offsetY);
+bool can_move_to(Game* game, int offsetX, int offsetY);
 
-int main(int argc, char *argv[])
+int main(int argc, char **argv)
 {
-    struct Game game = {
-        .window = NULL,
-        .renderer = NULL,
-        .world = NULL,
-        .seed = 0,
-        .player = NULL,
-    };
-
-    if(sdl_initialize(&game)){
-        sdl_cleanup(&game,EXIT_FAILURE);
+    game = malloc(sizeof(Game));
+    ecsWorld = malloc(sizeof(ECSWorld));
+    game->window = NULL;
+    game->renderer = NULL;
+    game->world = NULL;
+    game->seed = 0;
+    if(sdl_initialize(game)){
+        sdl_cleanup(game,EXIT_FAILURE);
     }
-    game.player->x = (SCREEN_WIDTH-2*PIXELS_PER_VOXEL)/2;
-    game.player->y = 16;
-    game.player->speed = 4;
-    generate_world(&game);
-    bool running = true;
 
+    generate_world(game);
+    game_init();
+
+#ifdef VITA_BUILD
+	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    #endif
     Uint32 prev_time = SDL_GetTicks(); 
+    bool running = true;
+#ifdef VITA_BUILD
+	SceCtrlData ctrl;
+#endif
     while (running) {
+#ifdef VITA_BUILD
+        sceCtrlPeekBufferPositive(0, &ctrl, 1);
+#endif  
         SDL_Event event;
         Uint32 current_time = SDL_GetTicks();
         float delta_time = (current_time - prev_time) / 100.0f;
@@ -121,67 +73,33 @@ int main(int argc, char *argv[])
             }
             if (event.type == SDL_KEYDOWN){
                 if(event.key.keysym.sym == SDLK_ESCAPE) {
-                    sdl_cleanup(&game, EXIT_SUCCESS);
+                    sdl_cleanup(game, EXIT_SUCCESS);
                 }
-                // if(event.key.keysym.sym == SDLK_SPACE) {
-                //     for(int i=0;i<500;i++){
-                //         game.
-                //     }
-                // }
             }
             
         }
-        if(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) {
-    int offset = (int)(game.player->speed * delta_time) * PIXELS_PER_VOXEL;
-    if (can_move_to(&game, 0, offset)) {
-        game.player->y += offset;
-    }
-}
 
-if(keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) {
-    int offset = (int)(game.player->speed * delta_time) * PIXELS_PER_VOXEL;
-    if (can_move_to(&game, 0, -offset)) {
-        game.player->y -= offset;
-    }
-}
+        InputSystem(ecsWorld, delta_time);
+        PhysicSystem(ecsWorld, delta_time, game->world);
+        HealthSystem(ecsWorld);
+        SDL_RenderClear(game->renderer);
 
-if(keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]) {
-    int offset = (int)(game.player->speed * delta_time) * PIXELS_PER_VOXEL;
-    if (can_move_to(&game, -offset, 0)) {
-        game.player->x -= offset;
-    }
-}
+        draw_world(game);
+        RenderSystem(ecsWorld,game->renderer);
 
-if(keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) {
-    int offset = (int)(game.player->speed * delta_time) * PIXELS_PER_VOXEL;
-    if (can_move_to(&game, offset, 0)) {
-        game.player->x += offset;
-    }
-}
-
-        SDL_SetRenderDrawColor(game.renderer, 30, 30, 50, 255);
-        SDL_RenderClear(game.renderer);
-
-        SDL_SetRenderDrawColor(game.renderer, 255, 120, 120, 255);
-        
-        // Draw world
-        draw_world(&game);
-        SDL_Rect rect = {
-            .x = game.player->x,
-            .y = game.player->y,
-            .w = 2 * PIXELS_PER_VOXEL,
-            .h = 4 * PIXELS_PER_VOXEL
-        };
-        SDL_RenderFillRect(game.renderer, &rect);
-        // Present to screen
-        SDL_RenderPresent(game.renderer);
+        SDL_RenderPresent(game->renderer);
         SDL_Delay(16); // ~60 FPS
     }
-    sdl_cleanup(&game, EXIT_SUCCESS);
+#ifdef VITA_BUILD
+    sceKernelExitProcess(0);
+#else
+    sdl_cleanup(game, EXIT_SUCCESS);
     return 0;
+#endif
 }
 
-bool sdl_initialize(struct Game *game){
+bool sdl_initialize(Game *game){
+    printf("%s","Initializing...\n");
     if(SDL_Init(SDL_INIT_EVERYTHING)){
         fprintf(stderr, "Error initialize SDL: %s\n",SDL_GetError());
         return true;
@@ -216,29 +134,45 @@ bool sdl_initialize(struct Game *game){
         game->seed = (uint32_t)time(NULL);
     }
     srand(game->seed);
-        
-    game->player = malloc(sizeof(Player));
-
     return false;
 }
-
-void sdl_cleanup(struct Game *game, int exit_status){
+void game_init() {
+    printf("%s","init ecs logic...");
+    ECS_init(ecsWorld,256);
+    EntityId player = ECS_CreateEntity(ecsWorld);
+    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=16},sizeof(Position));
+    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=4},sizeof(Velocity));
+    
+    Renderable playerRenderable = {
+        .w = 2 * PIXELS_PER_VOXEL,
+        .h = 4 * PIXELS_PER_VOXEL,
+        .color = {255, 120, 120, 255}
+    };
+    ECS_AddComponent(ecsWorld, player, &playerRenderable, sizeof(Renderable));
+    
+    Collider playerCollider = {
+        .w = 2 * PIXELS_PER_VOXEL,
+        .h = 4 * PIXELS_PER_VOXEL
+    };
+    ECS_AddComponent(ecsWorld, player, &playerCollider, sizeof(Collider));
+    ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true},sizeof(PlayerTag));
+         
+}
+void sdl_cleanup(Game *game, int exit_status){
+    printf("%s","Cleaning memory...\n");
     free_world(game->world);
-    game->player = NULL;
     SDL_DestroyRenderer(game->renderer);
     SDL_DestroyWindow(game->window);
     SDL_Quit();
     exit(exit_status);
 }
 
-void generate_world(struct Game *game){
+void generate_world(Game *game){
+    printf("%s","Generating world...\n");
     // allocate 
     game->world = malloc(sizeof(World));
-    // WORLD_CHUNKS_X = WORLD_CHUNKS_X;
-    // WORLD_CHUNKS_Y = WORLD_CHUNKS_Y;
 
     int totalChanks = WORLD_CHUNKS_X * WORLD_CHUNKS_Y;
-    //game->world->chunks = malloc(sizeof(Chunk)*totalChanks);
 
     for(int chunks_y = 0; chunks_y < WORLD_CHUNKS_Y; chunks_y++){
         for(int chunks_x = 0; chunks_x < WORLD_CHUNKS_X; chunks_x++){
@@ -298,7 +232,7 @@ void generate_world(struct Game *game){
     }
 }
 
-void draw_world(struct Game* game) {
+void draw_world(Game* game) {
     World *world = game->world;
     for(int cy = 0; cy < WORLD_CHUNKS_Y; cy++) {
         for(int cx = 0; cx < WORLD_CHUNKS_X; cx++) {
@@ -323,11 +257,7 @@ void draw_world(struct Game* game) {
                         .w = PIXELS_PER_VOXEL,
                         .h = PIXELS_PER_VOXEL
                     };
-                    if(rand()%1000==4){
-                        destroy(voxel->entity);
-                        voxel->materialType=AIR;
-                        voxel->is_dense = false;
-                    }
+                    
                     switch (voxel->materialType) {
                         case STONE:
                             SDL_SetRenderDrawColor(game->renderer, 120, 120, 120, 255);
@@ -349,58 +279,18 @@ void draw_world(struct Game* game) {
 
 void free_world(World* world) {
     if (world) {
-        for(int y = 0; y <WORLD_CHUNKS_X; y++){
+        for(int y = 0; y <WORLD_CHUNKS_Y; y++){
             for(int x = 0; x <WORLD_CHUNKS_X; x++){
-                for(int vy = 0; vy < CHUNK_SIZE; vy++){
-                    for(int vx = 0; vx < CHUNK_SIZE; vx++){
-                        free(world->chunks[x][y]->voxels[vx][vy].entity);
-                    }  
+                if(world->chunks[x][y]){
+                    for(int vy = 0; vy < CHUNK_SIZE; vy++){
+                        for(int vx = 0; vx < CHUNK_SIZE; vx++){
+                            free(world->chunks[x][y]->voxels[vx][vy].entity);
+                        }  
+                    }
+                    free(world->chunks[x][y]);
                 }
             }
         }
-        free(world->chunks);
         free(world);
     }
-}
-bool can_move_to(struct Game* game, int offsetX, int offsetY) {
-    // Player dimensions in pixels
-    const int player_width = 2 * PIXELS_PER_VOXEL;
-    const int player_height = 4 * PIXELS_PER_VOXEL;
-    
-    // Calculate future bounding box
-    int future_left = game->player->x + offsetX;
-    int future_top = game->player->y + offsetY;
-    int future_right = future_left + player_width - 1;
-    int future_bottom = future_top + player_height - 1;
-    
-    // Convert to voxel coordinates
-    int min_voxel_x = future_left / PIXELS_PER_VOXEL;
-    int min_voxel_y = future_top / PIXELS_PER_VOXEL;
-    int max_voxel_x = future_right / PIXELS_PER_VOXEL;
-    int max_voxel_y = future_bottom / PIXELS_PER_VOXEL;
-    
-    // Check all voxels under the player's area
-    for (int y = min_voxel_y; y <= max_voxel_y; y++) {
-        for (int x = min_voxel_x; x <= max_voxel_x; x++) {
-            // Skip if outside world bounds
-            if (x < 0 || x >= WORLD_VOXELS_X || y < 0 || y >= WORLD_VOXELS_Y) {
-                return false;
-            }
-            
-            int chunkX = x / CHUNK_SIZE;
-            int chunkY = y / CHUNK_SIZE;
-            int localVoxelX = x % CHUNK_SIZE;
-            int localVoxelY = y % CHUNK_SIZE;
-            
-            if (chunkX >= 0 && chunkX < WORLD_CHUNKS_X && 
-                chunkY >= 0 && chunkY < WORLD_CHUNKS_Y) {
-                Chunk* chunk = game->world->chunks[chunkX][chunkY];
-                if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
-                    return false; // Collision detected
-                }
-            }
-        }
-    }
-    
-    return true; // No collision
 }

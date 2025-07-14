@@ -21,8 +21,8 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
     find_package(SDL2 REQUIRED)
 
-    set(VITA_APP_NAME "lols")
-    set(VITA_TITLEID "LOLLS0001")
+    set(VITA_APP_NAME "Voxels")
+    set(VITA_TITLEID "vxlsS0001")
     set(VITA_VERSION "00.01")
 
     # Isolate Vita build environment
@@ -36,9 +36,16 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -Wno-psabi")
 
     add_executable(${PROJECT_NAME} 
-      src/main.c
-      src/customPerlinNoise.c
-      src/customPerlinNoise.h
+       src/main.c
+        src/customPerlinNoise.c
+        src/customPerlinNoise.h
+        src/ecs.h
+        src/ecs.c
+        src/gameData.h
+        src/gameLogic.c
+        src/gameLogic.h
+        src/system.c
+        src/system.h
     )
     
     target_compile_definitions(${PROJECT_NAME} PRIVATE VITA_BUILD)
@@ -80,9 +87,16 @@ else()
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 
     add_executable(${PROJECT_NAME} 
-      src/main.c
-      src/customPerlinNoise.c 
-      src/customPerlinNoise.h
+        src/main.c
+        src/customPerlinNoise.c
+        src/customPerlinNoise.h
+        src/ecs.h
+        src/ecs.c
+        src/gameData.h
+        src/gameLogic.c
+        src/gameLogic.h
+        src/system.c
+        src/system.h
     )
     
     target_compile_definitions(${PROJECT_NAME} PRIVATE LINUX_BUILD)

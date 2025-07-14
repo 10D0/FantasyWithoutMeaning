@@ -1,0 +1,67 @@
+#ifndef ECS_H
+#define ECS_H
+
+#include <stdbool.h>
+#include <SDL2/SDL_pixels.h>
+
+typedef unsigned int EntityId;
+#define INVALID_ENTITY ((EntityId)-1)
+
+typedef struct {
+    int x, y;
+} Position;
+
+typedef struct{
+    float dx, dy;
+    float speed;
+} Velocity;
+
+typedef struct{
+    uint8_t health, max_health;
+} Health;
+
+typedef struct{
+    int w,h;
+    SDL_Color color;
+} Renderable;   
+
+typedef struct{
+    int w,h;
+} Collider;
+
+typedef struct{
+    bool value;
+} PlayerTag;
+
+
+typedef struct{
+    EntityId *entities;
+
+    Position *position;
+    Velocity *velocity;
+    Health *health;
+    Renderable *renderable;
+    Collider *collider;
+    PlayerTag *playerTag;
+
+    unsigned int *componentMasks; 
+    unsigned int count;
+    unsigned int capacity;
+} ECSWorld;
+
+
+void ECS_init(ECSWorld* ecsWorld, unsigned int capacity);
+EntityId ECS_CreateEntity(ECSWorld *ecsWorld);
+void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, unsigned int compTypeSize);
+void ECS_RemoveEntity(ECSWorld *ecsWorld, EntityId e);
+
+enum {
+    COMP_POSITION = 0,
+    COMP_VELOCITY,
+    COMP_HEALTH,
+    COMP_RENDERABLE,
+    COMP_COLLIDER,
+    COMP_PLAYERTAG,
+    COMPONENT_TYPE_COUNT
+};
+#endif //ECS_H
