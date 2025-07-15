@@ -7,7 +7,7 @@
 #include <SDL2/SDL_rect.h>
 #include <SDL2/SDL_render.h>
 
-void InputSystem(ECSWorld *escWordl, float delta_time);
+void InputSystem(ECSWorld *escWorld, float delta_time,InputState *input);
 void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world);
 void RenderSystem(ECSWorld *ecsWorld,SDL_Renderer *renderer);
 void HealthSystem(ECSWorld *ecsWorld);

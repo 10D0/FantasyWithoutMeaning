@@ -1,6 +1,7 @@
 #include "gameLogic.h"
 #include "ecs.h"
 
+#include <SDL2/SDL_timer.h>
 #include <stdbool.h>
 
 bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World* voxelWorld) {
@@ -47,4 +48,26 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
     }
     
     return true; // No collision
+}
+
+// int CalculateFrameRate(uint32_t *current_time, uint32_t *last_time) {
+//     frame_count++;
+//     Uint32 current_time = SDL_GetTicks();
+//     if (current_time - fps_last_time >= 1000) {
+//         fps = frame_count;
+//         frame_count = 0;
+//         fps_last_time = current_time;
+//     }
+// }
+int CalculateFrameRate(FPSCounter* counter) {
+    Uint32 current_time = SDL_GetTicks();
+    counter->frame_count++;
+    
+    if (current_time - counter->last_time >= 1000) {
+        counter->fps = counter->frame_count;
+        counter->frame_count = 0;
+        counter->last_time = current_time;
+    }
+    
+    return counter->fps;
 }

@@ -4,12 +4,14 @@
 #include <SDL2/SDL_rect.h>
 #include <SDL2/SDL_render.h>
 #include <SDL2/SDL_scancode.h>
+#include <SDL2/SDL_video.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
 #include "ecs.h"
+#include "gameLogic.h"
 #include "system.h"
 #include "gameData.h"
 #include "customPerlinNoise.h"
@@ -21,9 +23,9 @@
 #endif
 
 ECSWorld *ecsWorld;
-//World *VoxelWordl;
 Game *game;
-
+FPSCounter fpsCounter = {0};
+InputState input;
 
 bool sdl_initialize(Game* game);
 void game_init();
@@ -33,7 +35,6 @@ void generate_world(Game* game);
 void draw_world(Game* game);
 void free_world(World* world);
 
-bool can_move_to(Game* game, int offsetX, int offsetY);
 
 int main(int argc, char **argv)
 {
@@ -43,12 +44,17 @@ int main(int argc, char **argv)
     game->renderer = NULL;
     game->world = NULL;
     game->seed = 0;
+    //game->input.space_was_pressed = game->input.space_pressed;
+    const Uint8 *keys = SDL_GetKeyboardState(NULL);
+    //game->input.space_pressed = keys[SDL_SCANCODE_SPACE];
+
+
     if(sdl_initialize(game)){
         sdl_cleanup(game,EXIT_FAILURE);
     }
 
-    generate_world(game);
     game_init();
+    generate_world(game);
 
 #ifdef VITA_BUILD
 	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
@@ -59,14 +65,27 @@ int main(int argc, char **argv)
 	SceCtrlData ctrl;
 #endif
     while (running) {
+         int fps = CalculateFrameRate(&fpsCounter);
+        char charFps[20];
+        sprintf(charFps, "%d fps", fps);
+        SDL_SetWindowTitle(game->window, charFps);
 #ifdef VITA_BUILD
         sceCtrlPeekBufferPositive(0, &ctrl, 1);
 #endif  
+        SDL_Rect rect = {0,0,SCREEN_WIDTH,SCREEN_HEIGHT};
+
+        SDL_SetRenderDrawColor(game->renderer,0,0,0,255);
+        SDL_RenderFillRect(game->renderer, &rect);
+
+
         SDL_Event event;
         Uint32 current_time = SDL_GetTicks();
+        
         float delta_time = (current_time - prev_time) / 100.0f;
+        
         prev_time = current_time;
-        const Uint8 *keys = SDL_GetKeyboardState(NULL);
+
+        
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
                 running = false;
@@ -76,10 +95,8 @@ int main(int argc, char **argv)
                     sdl_cleanup(game, EXIT_SUCCESS);
                 }
             }
-            
         }
-
-        InputSystem(ecsWorld, delta_time);
+        InputSystem(ecsWorld, delta_time, &input);
         PhysicSystem(ecsWorld, delta_time, game->world);
         HealthSystem(ecsWorld);
         SDL_RenderClear(game->renderer);
@@ -137,26 +154,37 @@ bool sdl_initialize(Game *game){
     return false;
 }
 void game_init() {
-    printf("%s","init ecs logic...");
+    printf("%s","init ecs logic...\n");
     ECS_init(ecsWorld,256);
     EntityId player = ECS_CreateEntity(ecsWorld);
-    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=16},sizeof(Position));
-    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=4},sizeof(Velocity));
+    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=16},COMP_POSITION);
+    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=4},COMP_VELOCITY);
+    int w = 2 * PIXELS_PER_VOXEL;
+    int h = 4 * PIXELS_PER_VOXEL;
+    ECS_AddComponent(
+        ecsWorld, 
+        player, 
+        &(Renderable){
+            .w = w, 
+            .h = h,
+            .color = {255, 255, 255, 255}}, 
+        COMP_RENDERABLE);
     
-    Renderable playerRenderable = {
-        .w = 2 * PIXELS_PER_VOXEL,
-        .h = 4 * PIXELS_PER_VOXEL,
-        .color = {255, 120, 120, 255}
-    };
-    ECS_AddComponent(ecsWorld, player, &playerRenderable, sizeof(Renderable));
-    
-    Collider playerCollider = {
-        .w = 2 * PIXELS_PER_VOXEL,
-        .h = 4 * PIXELS_PER_VOXEL
-    };
-    ECS_AddComponent(ecsWorld, player, &playerCollider, sizeof(Collider));
-    ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true},sizeof(PlayerTag));
-         
+    ECS_AddComponent(ecsWorld, 
+        player,
+        &(Collider){
+        .w = w,
+        .h = h,
+        }, 
+    COMP_COLLIDER);
+    ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true},COMP_PLAYERTAG);
+    ECS_AddComponent(ecsWorld, player, &(Jump){
+            .currentJumps = 0,
+            .jumpCount = 3,
+            .jumpForce = 300,
+            .isAbleToJump = true
+        },
+        COMP_JUMP);
 }
 void sdl_cleanup(Game *game, int exit_status){
     printf("%s","Cleaning memory...\n");
@@ -194,6 +222,7 @@ void generate_world(Game *game){
 
                     int material_noise = (int)(noise_val * (MATERIAL_COUNT - 1)) + 1;
                     if(material_noise >= MATERIAL_COUNT) material_noise = MATERIAL_COUNT - 1;
+                    //if(material_noise <1 ) material_noise = 1;
                     int blend = 0;
                     // Define world height thresholds
 
@@ -223,9 +252,14 @@ void generate_world(Game *game){
                        chunk->voxels[voxels_x][voxels_y].materialType = material_noise;
                        chunk->voxels[voxels_x][voxels_y].is_dense =  true;
                     }
-                    chunk->voxels[voxels_x][voxels_y].entity = malloc (sizeof(Entity));
-                    chunk->voxels[voxels_x][voxels_y].entity->health = 100;
+                    //chunk->voxels[voxels_x][voxels_y].entity = malloc (sizeof(Entity));
+                    chunk->voxels[voxels_x][voxels_y].health = 100;
                     chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY >SCREEN_HEIGHT/2);
+                    
+
+                    // if(worldY < sky_level && chunk->voxels[voxels_x][voxels_y].materialType != AIR) {
+                    //     SDL_SetRenderDrawColor(game->renderer, 255, 0, 0, 255);  // Red for sky blocks
+                    // }
                 }
             }
         }
@@ -270,6 +304,7 @@ void draw_world(Game* game) {
                             break;
                         default: continue;
                     }
+                    
                     SDL_RenderFillRect(game->renderer, &rect);
                 }
             }
@@ -282,11 +317,11 @@ void free_world(World* world) {
         for(int y = 0; y <WORLD_CHUNKS_Y; y++){
             for(int x = 0; x <WORLD_CHUNKS_X; x++){
                 if(world->chunks[x][y]){
-                    for(int vy = 0; vy < CHUNK_SIZE; vy++){
-                        for(int vx = 0; vx < CHUNK_SIZE; vx++){
-                            free(world->chunks[x][y]->voxels[vx][vy].entity);
-                        }  
-                    }
+                    // for(int vy = 0; vy < CHUNK_SIZE; vy++){
+                    //     for(int vx = 0; vx < CHUNK_SIZE; vx++){
+                    //         free(world->chunks[x][y]->voxels[vx][vy].entity);
+                    //     }  
+                    // }
                     free(world->chunks[x][y]);
                 }
             }

@@ -1,7 +1,6 @@
 
 #include "ecs.h"
 
-#include "gameData.h"
 #include <stdlib.h>
 
 void ECS_init(ECSWorld* ecsWorld, unsigned int capacity){
@@ -16,6 +15,7 @@ void ECS_init(ECSWorld* ecsWorld, unsigned int capacity){
     ecsWorld->position = malloc(capacity * sizeof(Position));
     ecsWorld->velocity = malloc(capacity * sizeof(Velocity));
     ecsWorld->renderable = malloc(capacity * sizeof(Renderable));
+    ecsWorld->jump = malloc(capacity*sizeof(Jump));
 }
 EntityId ECS_CreateEntity(ECSWorld *ecsWorld){
     if(ecsWorld->count >=ecsWorld->capacity){
@@ -26,31 +26,35 @@ EntityId ECS_CreateEntity(ECSWorld *ecsWorld){
     ecsWorld->componentMasks[newId] = 0;
     return newId;
 }
-void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, unsigned int compTypeSize){
+void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, COMPONENT_TYPE type){
     if(e >=ecsWorld->count) return;
-    if(compTypeSize == sizeof(Position)){
+    if(type == COMP_POSITION){
         ecsWorld->position[e] = *((Position*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_POSITION);
     }
-    else if(compTypeSize == sizeof(Velocity)){
+    else if(type == COMP_VELOCITY){
         ecsWorld->velocity[e] = *((Velocity*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_VELOCITY);
     }
-    else if(compTypeSize == sizeof(Health)){
+    else if(type == COMP_HEALTH){
         ecsWorld->health[e] = *((Health*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_HEALTH);
     }
-    else if(compTypeSize == sizeof(Renderable)){
+    else if(type == COMP_RENDERABLE){
         ecsWorld->renderable[e] = *((Renderable*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_RENDERABLE);
     }
-    else if(compTypeSize == sizeof(Collider)){
+    else if(type == COMP_COLLIDER){
         ecsWorld->collider[e] = *((Collider*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_COLLIDER);
     }
-    else if(compTypeSize == sizeof(PlayerTag)){
+    else if(type == COMP_PLAYERTAG){
         ecsWorld->playerTag[e] = *((PlayerTag*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_PLAYERTAG);
+    }
+    else if(type == COMP_JUMP){
+        ecsWorld->jump[e] = *((Jump*)component);
+        ecsWorld->componentMasks[e] |= (1<<COMP_JUMP);
     }
 }
 void ECS_RemoveEntity(ECSWorld *ecsWorld, EntityId e){

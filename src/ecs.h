@@ -1,6 +1,7 @@
 #ifndef ECS_H
 #define ECS_H
 
+#include <iso646.h>
 #include <stdbool.h>
 #include <SDL2/SDL_pixels.h>
 
@@ -21,7 +22,14 @@ typedef struct{
 } Health;
 
 typedef struct{
-    int w,h;
+    bool isAbleToJump;
+    int jumpCount;
+    int currentJumps;
+    float jumpForce;
+} Jump;
+
+typedef struct{
+    int w, h;
     SDL_Color color;
 } Renderable;   
 
@@ -43,6 +51,7 @@ typedef struct{
     Renderable *renderable;
     Collider *collider;
     PlayerTag *playerTag;
+    Jump *jump;
 
     unsigned int *componentMasks; 
     unsigned int count;
@@ -50,18 +59,20 @@ typedef struct{
 } ECSWorld;
 
 
-void ECS_init(ECSWorld* ecsWorld, unsigned int capacity);
-EntityId ECS_CreateEntity(ECSWorld *ecsWorld);
-void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, unsigned int compTypeSize);
-void ECS_RemoveEntity(ECSWorld *ecsWorld, EntityId e);
-
-enum {
+typedef enum {
     COMP_POSITION = 0,
     COMP_VELOCITY,
     COMP_HEALTH,
     COMP_RENDERABLE,
     COMP_COLLIDER,
     COMP_PLAYERTAG,
+    COMP_JUMP,
     COMPONENT_TYPE_COUNT
-};
+} COMPONENT_TYPE;
+
+void ECS_init(ECSWorld* ecsWorld, unsigned int capacity);
+EntityId ECS_CreateEntity(ECSWorld *ecsWorld);
+void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, COMPONENT_TYPE type);
+void ECS_RemoveEntity(ECSWorld *ecsWorld, EntityId e);
+
 #endif //ECS_H
