@@ -15,14 +15,34 @@ endif()
 
 project(voxels)
 
+find_package(SDL2 REQUIRED)
+add_executable(${PROJECT_NAME} 
+    src/main.c
+    src/customPerlinNoise.c
+    src/customPerlinNoise.h
+    src/ecs.h
+    src/ecs.c
+    src/gameData.h
+    src/gameLogic.c
+    src/gameLogic.h
+    src/system.c
+    src/system.h
+)
+
+target_link_libraries(${PROJECT_NAME} 
+    SDL2::SDL2
+    SDL2_image
+    #SDL2_ttf
+    m
+)
+
 if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     # Vita-specific setup
     set(IS_VITA_BUILD TRUE)
     include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
-    find_package(SDL2 REQUIRED)
 
     set(VITA_APP_NAME "Voxels")
-    set(VITA_TITLEID "vxlsS0001")
+    set(VITA_TITLEID "VOXEL0001")
     set(VITA_VERSION "00.01")
 
     # Isolate Vita build environment
@@ -35,30 +55,14 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11 -Wno-psabi")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -Wno-psabi")
 
-    add_executable(${PROJECT_NAME} 
-       src/main.c
-        src/customPerlinNoise.c
-        src/customPerlinNoise.h
-        src/ecs.h
-        src/ecs.c
-        src/gameData.h
-        src/gameLogic.c
-        src/gameLogic.h
-        src/system.c
-        src/system.h
-    )
-    
+
     target_compile_definitions(${PROJECT_NAME} PRIVATE VITA_BUILD)
     target_link_libraries(${PROJECT_NAME}
         SceDisplay_stub
         SceCtrl_stub
-        SDL2::SDL2
-        SDL2_image
         webp 
         webpdemux
         pthread
-        #SDL2_ttf
-        #m
         #freetype
         #freetype2
     )
@@ -79,31 +83,12 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
         FILE sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
         FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
     )
-else()
-    # Linux-specific setup
-    find_package(SDL2 REQUIRED)
-
+else() # Linux-specific setup
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
 
-    add_executable(${PROJECT_NAME} 
-        src/main.c
-        src/customPerlinNoise.c
-        src/customPerlinNoise.h
-        src/ecs.h
-        src/ecs.c
-        src/gameData.h
-        src/gameLogic.c
-        src/gameLogic.h
-        src/system.c
-        src/system.h
-    )
-    
     target_compile_definitions(${PROJECT_NAME} PRIVATE LINUX_BUILD)
     target_link_libraries(${PROJECT_NAME} 
-        SDL2::SDL2
-        SDL2_image
-        #SDL2_ttf
-        m
+    
     )
 endif()

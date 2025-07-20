@@ -24,6 +24,14 @@
 		</liveitem>
 	</frame>
 
+	<frame id="frame3">
+		<liveitem> <lang>en</lang>
+			<image valign="bottom" origin="frame" align="left" image-align="left" image-valign="bottom" width="200" height="62" x="-209">logo1.png
+			</image>
+			<target>https://henkaku.xyz/about/</target>  
+		</liveitem>
+	</frame>
+
 	<frame id="frame4">
 		<liveitem> <lang>en</lang>
 			<text align="right" text-align="right" word-wrap="off" ellipsis="on">

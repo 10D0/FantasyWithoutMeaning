@@ -6,6 +6,7 @@
 #include <SDL2/SDL_scancode.h>
 #include <SDL2/SDL_video.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -35,7 +36,7 @@ void generate_world(Game* game);
 void draw_world(Game* game);
 void free_world(World* world);
 
-
+void calculate_screen_segemntation();
 int main(int argc, char **argv)
 {
     game = malloc(sizeof(Game));
@@ -48,20 +49,20 @@ int main(int argc, char **argv)
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     //game->input.space_pressed = keys[SDL_SCANCODE_SPACE];
 
-
     if(sdl_initialize(game)){
         sdl_cleanup(game,EXIT_FAILURE);
     }
 
+    calculate_screen_segemntation();
+
     game_init();
     generate_world(game);
+printf("lol\n");
 
-#ifdef VITA_BUILD
-	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
-    #endif
     Uint32 prev_time = SDL_GetTicks(); 
     bool running = true;
 #ifdef VITA_BUILD
+	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 	SceCtrlData ctrl;
 #endif
     while (running) {
@@ -96,7 +97,7 @@ int main(int argc, char **argv)
                 }
             }
         }
-        InputSystem(ecsWorld, delta_time, &input);
+        InputSystem(ecsWorld, delta_time, &input,game->world);
         PhysicSystem(ecsWorld, delta_time, game->world);
         HealthSystem(ecsWorld);
         SDL_RenderClear(game->renderer);
@@ -124,12 +125,13 @@ bool sdl_initialize(Game *game){
 
     game->window = SDL_CreateWindow(
         WINDOW_TITLE,
-        SDL_WINDOWPOS_CENTERED,
-        SDL_WINDOWPOS_CENTERED,
-        SCREEN_WIDTH,
-        SCREEN_HEIGHT,
-        SDL_WINDOW_SHOWN
+        0,
+        0,
+        SDL_WINDOW_FULLSCREEN_DESKTOP,
+        SDL_WINDOW_FULLSCREEN_DESKTOP,
+        SDL_WINDOW_FULLSCREEN_DESKTOP
     );
+
     if(!game->window){
         fprintf(stderr, "Error creating window: %s\n",SDL_GetError());
         return true;
@@ -157,8 +159,8 @@ void game_init() {
     printf("%s","init ecs logic...\n");
     ECS_init(ecsWorld,256);
     EntityId player = ECS_CreateEntity(ecsWorld);
-    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=16},COMP_POSITION);
-    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=4},COMP_VELOCITY);
+    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH_OFFSET+(SCREEN_WIDTH_VOXELS*PIXELS_PER_VOXEL-PIXELS_PER_VOXEL)/2, .y=SCREEN_HEIGHT_OFFSET+2*PIXELS_PER_VOXEL},COMP_POSITION);
+    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=10},COMP_VELOCITY);
     int w = 2 * PIXELS_PER_VOXEL;
     int h = 4 * PIXELS_PER_VOXEL;
     ECS_AddComponent(
@@ -167,7 +169,7 @@ void game_init() {
         &(Renderable){
             .w = w, 
             .h = h,
-            .color = {255, 255, 255, 255}}, 
+            .color = {255, 255, 255, 255}},     
         COMP_RENDERABLE);
     
     ECS_AddComponent(ecsWorld, 
@@ -181,7 +183,7 @@ void game_init() {
     ECS_AddComponent(ecsWorld, player, &(Jump){
             .currentJumps = 0,
             .jumpCount = 3,
-            .jumpForce = 300,
+            .jumpForce = PIXELS_PER_VOXEL*20,
             .isAbleToJump = true
         },
         COMP_JUMP);
@@ -192,6 +194,7 @@ void sdl_cleanup(Game *game, int exit_status){
     SDL_DestroyRenderer(game->renderer);
     SDL_DestroyWindow(game->window);
     SDL_Quit();
+    printf("Cleaned\n");
     exit(exit_status);
 }
 
@@ -200,66 +203,93 @@ void generate_world(Game *game){
     // allocate 
     game->world = malloc(sizeof(World));
 
-    int totalChanks = WORLD_CHUNKS_X * WORLD_CHUNKS_Y;
-
-    for(int chunks_y = 0; chunks_y < WORLD_CHUNKS_Y; chunks_y++){
-        for(int chunks_x = 0; chunks_x < WORLD_CHUNKS_X; chunks_x++){
-            game->world->chunks[chunks_x][chunks_y] = malloc(sizeof(Chunk));
-            Chunk *chunk = game->world->chunks[chunks_x][chunks_y];
-
+    int totalChanks = SCREEN_WIDTH_CHUNKS * SCREEN_HEIGHT_CHUNKS;
+    
+    game->world->chunks = malloc(sizeof(Chunk**) * SCREEN_HEIGHT_CHUNKS);
+    for(int chunks_y = 0; chunks_y < SCREEN_HEIGHT_CHUNKS; chunks_y++){
+        
+        game->world->chunks[chunks_y] = malloc(sizeof(Chunk*) * SCREEN_WIDTH_CHUNKS);
+        
+        for(int chunks_x = 0; chunks_x < SCREEN_WIDTH_CHUNKS; chunks_x++){
+            game->world->chunks[chunks_y][chunks_x] = malloc(sizeof(Chunk));
+            
+            Chunk *chunk = game->world->chunks[chunks_y][chunks_x];
+            
             for(int voxels_y = 0; voxels_y < CHUNK_SIZE; voxels_y++){
                 for(int voxels_x = 0; voxels_x < CHUNK_SIZE; voxels_x++){
                     int worldY = chunks_y * CHUNK_SIZE + voxels_y;
                     int worldX = chunks_x * CHUNK_SIZE + voxels_x;
                     
-                    double noise_val = (perlin2d(
+                    double height_noise = perlin2d(worldX, 0, 0.01, 4, game->seed);
+                    double detail_noise = perlin2d(worldX, worldY, 0.1, 3, game->seed);
+                    int surface_height = BASE_HEIGHT + 
+                        (int)(TERRAIN_RANGE * height_noise) +
+                        (int)(DETAIL_RANGE * (detail_noise - 0.5));
+                        //int surface_height = WORLD_VOXELS_Y * 0.4 + (WORLD_VOXELS_Y * 0.4) * height_noise;
+                        
+                        double noise_val = (perlin2d(
                         worldX, 
                         worldY,
-                        0.05,  // Lower frequency for smoother terrain
-                        4,     // More octaves for detail
+                        0.08,  // Lower frequency for smoother terrain
+                        2,     // More octaves for detail
                         game->seed
-                    ))/1;
+                    )+perlin2d(
+                        worldX, 
+                        worldY,
+                        0.04,  // Lower frequency for smoother terrain
+                        2,     // More octaves for detail
+                        game->seed
+                    )+perlin2d(
+                        worldX, 
+                        worldY,
+                        0.08,  // Lower frequency for smoother terrain
+                        2,     // More octaves for detail
+                        game->seed
+                    ))/3;
 
-                    int material_noise = (int)(noise_val * (MATERIAL_COUNT - 1)) + 1;
-                    if(material_noise >= MATERIAL_COUNT) material_noise = MATERIAL_COUNT - 1;
-                    //if(material_noise <1 ) material_noise = 1;
                     int blend = 0;
                     // Define world height thresholds
 
-                    const int sky_level = blend + WORLD_VOXELS_Y / 3;
-                    const int surface_level = blend + WORLD_VOXELS_Y / 2;
-                    const int underground_level = blend + WORLD_VOXELS_Y / 1.5;
+                    const int sky_level = blend + SCREEN_HEIGHT_VOXELS / 3;
+                    const int surface_level = blend + SCREEN_HEIGHT_VOXELS / 2;
+                    const int underground_level = blend + SCREEN_HEIGHT_VOXELS / 1.5;
                     
                     if(worldY < sky_level) {
-                        if(noise_val > 0.9){
-                            chunk->voxels[voxels_x][voxels_y].materialType = material_noise;
-                            chunk->voxels[voxels_x][voxels_y].is_dense =  true;
-                        }
-                        else{
-                            chunk->voxels[voxels_x][voxels_y].materialType = AIR; 
+                        chunk->voxels[voxels_x][voxels_y].materialType = AIR; 
+                            chunk->voxels[voxels_x][voxels_y].is_dense = false;
+                    }
+                    
+                    if (worldY < surface_height) {
+                        chunk->voxels[voxels_x][voxels_y].materialType = AIR;
+                        chunk->voxels[voxels_x][voxels_y].is_dense = false;
+                    } else if (worldY == surface_height) {
+                        chunk->voxels[voxels_x][voxels_y].materialType = GRASS;  // Surface layer
+                        chunk->voxels[voxels_x][voxels_y].is_dense = true;
+                    } else if (worldY <= surface_height + 3) {
+                        chunk->voxels[voxels_x][voxels_y].materialType = DIRT;   // Topsoil
+                        chunk->voxels[voxels_x][voxels_y].is_dense = true;
+                    } else if (worldY < surface_height + 8) {
+                        chunk->voxels[voxels_x][voxels_y].materialType = STONE;  // Upper stone
+                        chunk->voxels[voxels_x][voxels_y].is_dense = true;
+                    } 
+                    else {
+                        // Deep underground with ore veins
+                        double ore_noise = perlin2d(worldX, worldY, 0.1, 2, game->seed);
+                        chunk->voxels[voxels_x][voxels_y].materialType = (ore_noise > 0.85) ? COAL : 
+                                  (ore_noise > 0.75) ? IRON : STONE;
+                        chunk->voxels[voxels_x][voxels_y].is_dense = true;
+                    }
+
+                    double cave_noise = perlin2d(worldX, worldY, 0.05, 3, game->seed);
+                    if( chunk->voxels[voxels_x][voxels_y].materialType != AIR && worldY > surface_height + 5){
+                        if(cave_noise > 0.6 || perlin2d(worldX, worldY, 0.02, 3, game->seed) > 0.7){
+                            chunk->voxels[voxels_x][voxels_y].materialType = AIR;
                             chunk->voxels[voxels_x][voxels_y].is_dense = false;
                         }
                     }
-                    else if(worldY < surface_level) {
-                        chunk->voxels[voxels_x][voxels_y].materialType = material_noise;
-                        chunk->voxels[voxels_x][voxels_y].is_dense =  true;
-                    }
-                    else if(worldY < underground_level) {
-                        chunk->voxels[voxels_x][voxels_y].materialType = material_noise;
-                        chunk->voxels[voxels_x][voxels_y].is_dense =  true;
-                    }
-                    else {
-                       chunk->voxels[voxels_x][voxels_y].materialType = material_noise;
-                       chunk->voxels[voxels_x][voxels_y].is_dense =  true;
-                    }
-                    //chunk->voxels[voxels_x][voxels_y].entity = malloc (sizeof(Entity));
+
                     chunk->voxels[voxels_x][voxels_y].health = 100;
                     chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY >SCREEN_HEIGHT/2);
-                    
-
-                    // if(worldY < sky_level && chunk->voxels[voxels_x][voxels_y].materialType != AIR) {
-                    //     SDL_SetRenderDrawColor(game->renderer, 255, 0, 0, 255);  // Red for sky blocks
-                    // }
                 }
             }
         }
@@ -268,9 +298,9 @@ void generate_world(Game *game){
 
 void draw_world(Game* game) {
     World *world = game->world;
-    for(int cy = 0; cy < WORLD_CHUNKS_Y; cy++) {
-        for(int cx = 0; cx < WORLD_CHUNKS_X; cx++) {
-            Chunk *chunk = world->chunks[cx][cy];
+    for(int cy = 0; cy < SCREEN_HEIGHT_CHUNKS; cy++) {
+        for(int cx = 0; cx < SCREEN_WIDTH_CHUNKS; cx++) {
+            Chunk *chunk = world->chunks[cy][cx];
             
             for(int vy = 0; vy < CHUNK_SIZE; vy++) {
                 for(int vx = 0; vx < CHUNK_SIZE; vx++) {
@@ -286,21 +316,30 @@ void draw_world(Game* game) {
                     
                     // Draw scaled voxel
                     SDL_Rect rect = {
-                        .x = screenX,
-                        .y = screenY,
+                        .x = screenX+SCREEN_WIDTH_OFFSET,
+                        .y = screenY+SCREEN_HEIGHT_OFFSET,
                         .w = PIXELS_PER_VOXEL,
                         .h = PIXELS_PER_VOXEL
                     };
                     
                     switch (voxel->materialType) {
-                        case STONE:
-                            SDL_SetRenderDrawColor(game->renderer, 120, 120, 120, 255);
+                        case SAND:
+                            SDL_SetRenderDrawColor(game->renderer, 194, 178, 128, 255);
+                            break;
+                        case GRASS:
+                            SDL_SetRenderDrawColor(game->renderer, 71, 110, 21, 255);
                             break;
                         case DIRT:
                             SDL_SetRenderDrawColor(game->renderer, 101, 67, 33, 255);
                             break;
-                        case SAND:
-                            SDL_SetRenderDrawColor(game->renderer, 194, 178, 128, 255);
+                        case STONE:
+                            SDL_SetRenderDrawColor(game->renderer, 120, 120, 120, 255);
+                            break;
+                        case COAL:
+                            SDL_SetRenderDrawColor(game->renderer, 51, 45, 45, 255);
+                            break;
+                        case IRON:
+                            SDL_SetRenderDrawColor(game->renderer, 143, 134, 134, 255);
                             break;
                         default: continue;
                     }
@@ -313,19 +352,42 @@ void draw_world(Game* game) {
 }
 
 void free_world(World* world) {
-    if (world) {
-        for(int y = 0; y <WORLD_CHUNKS_Y; y++){
-            for(int x = 0; x <WORLD_CHUNKS_X; x++){
-                if(world->chunks[x][y]){
-                    // for(int vy = 0; vy < CHUNK_SIZE; vy++){
-                    //     for(int vx = 0; vx < CHUNK_SIZE; vx++){
-                    //         free(world->chunks[x][y]->voxels[vx][vy].entity);
-                    //     }  
-                    // }
-                    free(world->chunks[x][y]);
+    if (!world) return;
+    if(world->chunks){
+        for(int y = 0; y < SCREEN_HEIGHT_CHUNKS; y++) {  // Use CHUNK dimensions
+            if (world->chunks[y]) {
+                for(int x = 0; x < SCREEN_WIDTH_CHUNKS; x++) {  // Use CHUNK dimensions
+                    if(world->chunks[y][x]) {  // Check pointer validity
+                        free(world->chunks[y][x]);  // Free individual chunk
+                    }
                 }
+                free(world->chunks[y]);  // Free row pointers
             }
         }
-        free(world);
+        free(world->chunks);  // Free top-level array
+    } 
+    free(world);
+}
+void calculate_screen_segemntation(){
+    SDL_DisplayMode DM;
+    SDL_GetCurrentDisplayMode(0, &DM);
+    if (SDL_GetDesktopDisplayMode(0, &DM) != 0)
+    {
+        fprintf(stderr, "SDL_GetDesktopDisplayMode failed: %s\n",SDL_GetError());
+        return;
     }
+    // pixels size
+    SCREEN_WIDTH = DM.w;
+    SCREEN_HEIGHT = DM.h;
+    // chunks size
+    SCREEN_WIDTH_CHUNKS = (int)(SCREEN_WIDTH / CHUNK_SIZE); // count of chunks
+    SCREEN_HEIGHT_CHUNKS = (int)(SCREEN_HEIGHT / CHUNK_SIZE);
+    // voxels sizes
+    SCREEN_WIDTH_VOXELS = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE / PIXELS_PER_VOXEL;
+    SCREEN_HEIGHT_VOXELS = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE / PIXELS_PER_VOXEL;
+
+    SCREEN_WIDTH_OFFSET = (SCREEN_WIDTH - SCREEN_WIDTH_CHUNKS  *CHUNK_SIZE) / 2; // left & right offset
+    SCREEN_HEIGHT_OFFSET = (SCREEN_HEIGHT - SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE) / 2; // top && down offset
+
+    //printf("pixels\tw: %d\th: %d\nchunks:\tw: %d\th: %d\nvoxels:\tw: %d\th: %d\noffset:\tw: %d\th: %d\n",SCREEN_WIDTH,SCREEN_HEIGHT,SCREEN_WIDTH_CHUNKS,SCREEN_HEIGHT_CHUNKS,SCREEN_WIDTH_VOXELS,SCREEN_HEIGHT_VOXELS,SCREEN_WIDTH_OFFSET,SCREEN_HEIGHT_OFFSET);
 }

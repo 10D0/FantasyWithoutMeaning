@@ -5,24 +5,46 @@
 #include <stdbool.h>
 #include <SDL2/SDL_render.h>
 #include <SDL2/SDL_video.h>
+#include <stdint.h>
 
 #define WINDOW_TITLE "SDl2 voxels"
+
 #define CHUNK_SIZE 16
+
+// screen sizes
 #define PIXELS_PER_VOXEL 8
-#define WORLD_CHUNKS_X 10
-#define WORLD_CHUNKS_Y 5
-#define WORLD_VOXELS_X (WORLD_CHUNKS_X * CHUNK_SIZE)
-#define WORLD_VOXELS_Y (WORLD_CHUNKS_Y * CHUNK_SIZE)
-#define SCREEN_WIDTH (WORLD_VOXELS_X * PIXELS_PER_VOXEL)
-#define SCREEN_HEIGHT (WORLD_VOXELS_Y * PIXELS_PER_VOXEL)
+
+//#define WORLD_CHUNKS_X 10
+//#define WORLD_CHUNKS_Y 5
+//#define WORLD_VOXELS_X (WORLD_CHUNKS_X * CHUNK_SIZE)
+//#define WORLD_VOXELS_Y (WORLD_CHUNKS_Y * CHUNK_SIZE)
+//#define SCREEN_WIDTH (WORLD_VOXELS_X * PIXELS_PER_VOXEL)
+//#define SCREEN_HEIGHT (WORLD_VOXELS_Y * PIXELS_PER_VOXEL)
 
 #define GRAVITY 9,81 * 100
 
+#define BASE_HEIGHT 10
+#define TERRAIN_RANGE 8*2
+#define DETAIL_RANGE 4*5
+
+static uint32_t SCREEN_WIDTH;
+static uint32_t SCREEN_HEIGHT;
+static uint32_t SCREEN_WIDTH_CHUNKS;
+static uint32_t SCREEN_HEIGHT_CHUNKS;
+static uint32_t SCREEN_WIDTH_VOXELS;
+static uint32_t SCREEN_HEIGHT_VOXELS;
+
+static uint32_t SCREEN_WIDTH_OFFSET;
+static uint32_t SCREEN_HEIGHT_OFFSET;
+
 typedef enum {
     AIR = 0,
-    STONE,
-    DIRT,
     SAND,
+    GRASS,
+    DIRT,
+    STONE,
+    COAL,
+    IRON,
     MATERIAL_COUNT
 } materialType;
 
@@ -43,7 +65,7 @@ typedef struct{
 } Chunk;
 
 typedef struct {
-    Chunk *chunks[WORLD_CHUNKS_X][WORLD_CHUNKS_Y]; 
+    Chunk ***chunks; 
 } World;
 
 typedef struct {

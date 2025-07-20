@@ -1,16 +1,17 @@
 #include "gameLogic.h"
 #include "ecs.h"
+#include "gameData.h"
 
 #include <SDL2/SDL_timer.h>
 #include <stdbool.h>
 
-bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World* voxelWorld) {
+bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World* voxelWorld) {
     Position *pos = &ecsWorld->position[e];
     Collider *col = &ecsWorld->collider[e];
     
     // Player dimensions in pixels
-    const int player_width = 2 * PIXELS_PER_VOXEL;
-    const int player_height = 4 * PIXELS_PER_VOXEL;
+    const int player_width = col->w;
+    const int player_height = col->h;
     
     // Calculate future bounding box
     int future_left = pos->x + offsetX;
@@ -28,7 +29,8 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
     for (int y = min_voxel_y; y <= max_voxel_y; y++) {
         for (int x = min_voxel_x; x <= max_voxel_x; x++) {
             // Skip if outside world bounds
-            if (x < 0 || x >= WORLD_VOXELS_X || y < 0 || y >= WORLD_VOXELS_Y) {
+            if (x < 0 || x >= SCREEN_WIDTH_VOXELS || y < 0 || y >= SCREEN_HEIGHT_VOXELS) {
+                printf("borders\tleft border: %d\nright border: %d\ntop border: %d\nbottom border: %d\nplayer x: %d, y: %d\n",0,SCREEN_WIDTH_VOXELS,0,SCREEN_HEIGHT_VOXELS,x,y);
                 return false;
             }
             
@@ -37,28 +39,22 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
             int localVoxelX = x % CHUNK_SIZE;
             int localVoxelY = y % CHUNK_SIZE;
             
-            if (chunkX >= 0 && chunkX < WORLD_CHUNKS_X && 
-                chunkY >= 0 && chunkY < WORLD_CHUNKS_Y) {
+            if (chunkX >= 0 && chunkX < SCREEN_WIDTH_CHUNKS && 
+                chunkY >= 0 && chunkY < SCREEN_HEIGHT_CHUNKS) {
                 Chunk* chunk = voxelWorld->chunks[chunkX][chunkY];
                 if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
+                    //printf("on the ground\n");
+                    Jump *jump = &ecsWorld->jump[e];
+                    jump->isAbleToJump = true;
+                    jump->currentJumps = 0;
                     return false; // Collision detected
                 }
             }
         }
     }
-    
     return true; // No collision
 }
 
-// int CalculateFrameRate(uint32_t *current_time, uint32_t *last_time) {
-//     frame_count++;
-//     Uint32 current_time = SDL_GetTicks();
-//     if (current_time - fps_last_time >= 1000) {
-//         fps = frame_count;
-//         frame_count = 0;
-//         fps_last_time = current_time;
-//     }
-// }
 int CalculateFrameRate(FPSCounter* counter) {
     Uint32 current_time = SDL_GetTicks();
     counter->frame_count++;
