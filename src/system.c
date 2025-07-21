@@ -8,27 +8,30 @@
 #include <SDL2/SDL_scancode.h>
 #include <stdbool.h>
 
-void InputSystem(ECSWorld *escWorld, float delta_time,InputState *input){
+bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World *world){
+    bool modified = false;
+#ifdef VITA_BUILD
+        sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+        SceCtrlData ctrl;
+#endif
     static bool space_was_pressed = false;
     bool space_is_pressed = false;
-    for(unsigned int i = 0; i<escWorld->count; ++i){
-        EntityId e = escWorld->entities[i];
-        if(escWorld->playerTag[e].value){
-            
+    for(int32_t i = 0; i<ecsWorld->count; ++i){
+        EntityId e = ecsWorld->entities[i];
+        if(ecsWorld->playerTag[e].value){
             const Uint8 *keys = SDL_GetKeyboardState(NULL);
             input->space_was_pressed = input->space_pressed;
             input->space_pressed = keys[SDL_SCANCODE_SPACE];
             space_is_pressed = keys[SDL_SCANCODE_SPACE];
 
-            Velocity *vel = &escWorld->velocity[e];
-            Jump *jump = &escWorld->jump[e];
+            Velocity *vel = &ecsWorld->velocity[e];
+            vel->dx = 0; 
             
             if(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]
 #ifdef VITA_BUILD
             || ctrl.ly > 0xDF
 #endif
             ) {
-                //printf("%s","down\n");
                 vel->dy = vel->speed;
             }       
 
@@ -55,49 +58,103 @@ void InputSystem(ECSWorld *escWorld, float delta_time,InputState *input){
             ) {
                 vel->dx = vel->speed;
             }
+
+            if(keys[SDL_SCANCODE_J]
+#ifdef VITA_BUILD
+            || ctrl.buttons > SCE_CTRL_TRIANGLE
+#endif
+            ) {
+                Position *pos = &ecsWorld->position[e];
+                Collider *col = &ecsWorld->collider[e];             
+
+                for (int32_t _y = pos->y - PIXELS_PER_VOXEL; _y < pos->y + col->h + 2*PIXELS_PER_VOXEL; _y+=PIXELS_PER_VOXEL
+) {                  
+    // Convert pixel to voxel coordinates
+    int32_t _y_voxel = _y / PIXELS_PER_VOXEL;
+    
+                    // Skip if Y is out of world bounds
+                    if (_y_voxel < 0 || _y_voxel >= SCREEN_HEIGHT_VOXELS) continue;
+
+                    // Compute chunk and local voxel Y
+                    int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
+                    int32_t _y_local = _y_voxel % CHUNK_SIZE;               
+                    
+                    for (int32_t _x = pos->x - PIXELS_PER_VOXEL; _x < pos->x + col->w + 2*PIXELS_PER_VOXEL; _x+=PIXELS_PER_VOXEL) {
+                        // Convert pixel to voxel coordinates
+                        int32_t _x_voxel = _x / PIXELS_PER_VOXEL;
+                        
+                        // Skip if X is out of world bounds
+                        if (_x_voxel < 0 || _x_voxel >= SCREEN_WIDTH_VOXELS) continue;
+
+                        // Compute chunk and local voxel X
+                        int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
+                        int32_t _x_local = _x_voxel % CHUNK_SIZE;               
+
+                        // Ensure chunk exists (defensive programming)
+                        if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
+                            _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
+                            printf("lols\n");
+                                // Modify voxel
+                            Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
+                            chunk->voxels[_x_local][_y_local].materialType = AIR;
+                            chunk->voxels[_x_local][_y_local].is_dense = false;
+                        }
+                    }
+                }
+                modified = true;
+            }
+
             if((keys[SDL_SCANCODE_SPACE] 
 #ifdef VITA_BUILD
-            //|| ctrl.lx > 0xDF
+            || ctrl.buttons == SCE_CTRL_CROSS
 #endif
             ) && input->space_pressed && !input->space_was_pressed) {
-                //printf("jump\n");
+                Jump *jump = &ecsWorld->jump[e];
                 if(jump->isAbleToJump && jump->currentJumps < jump->jumpCount){
                     vel->dy = -jump->jumpForce;
                     jump->currentJumps++;
-                    printf("%d/%d\n",jump->currentJumps,jump->jumpCount);
-                    if(jump->currentJumps >= jump->jumpCount)
+                    if(jump->currentJumps == jump->jumpCount){
                         jump->isAbleToJump = false;
+                    }
 
                 }
             }
             input->space_was_pressed = input->space_pressed;
         }
     }
+        
+    return modified;         
 }
-
+    
 void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world){
-    for(unsigned int i = 0; i < ecsWorld->count; ++i){
+    for(int32_t i = 0; i < ecsWorld->count; ++i){
         EntityId e = ecsWorld->entities[i];
         Position *pos = &ecsWorld->position[e];
         Velocity *vel = &ecsWorld->velocity[e];
-        
-        vel->dy += GRAVITY * delta_time;
 
-        int newX = pos->x + (int)(vel->dx*delta_time);
-        if(can_move_to(ecsWorld,e, newX - pos->x, 0, world)){
+        vel->dy += GRAVITY * delta_time;
+        
+        int newX = pos->x + (vel->dx * delta_time);
+        if (can_move_to(ecsWorld, e, newX - pos->x, 0, world)) {
             pos->x = newX;
+        } 
+        else {
+            int extraNewY = pos->y - PIXELS_PER_VOXEL;
+            if (can_move_to(ecsWorld, e, newX - pos->x, extraNewY - pos->y, world)) {
+                pos->x = newX;
+                pos->y = extraNewY;
+            }
         }
-        int newY = pos->y + (int)(vel->dy*delta_time);
-        if(can_move_to(ecsWorld,e, 0, newY-pos->y,world)){
+        
+        int newY = pos->y + (vel->dy * delta_time);
+        if (can_move_to(ecsWorld, e, 0, newY - pos->y, world)) {
             pos->y = newY;
         }
-        else{
-            Jump *jump = &ecsWorld->jump[e];
-            jump->isAbleToJump = true;
-            jump->currentJumps = 0;
+        else {
+            vel->dy = 0;
         }
-        vel->dx = vel->speed*vel->speed/vel->dx;
-        vel->dy = GRAVITY/vel->dy;
+        vel->dx *= 0.8f;
+        vel->dy *= 0.8f;
     }
 }
 

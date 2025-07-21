@@ -1,5 +1,6 @@
 #include "gameLogic.h"
 #include "ecs.h"
+#include "gameData.h"
 
 #include <SDL2/SDL_timer.h>
 #include <stdbool.h>
@@ -28,7 +29,7 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
     for (int y = min_voxel_y; y <= max_voxel_y; y++) {
         for (int x = min_voxel_x; x <= max_voxel_x; x++) {
             // Skip if outside world bounds
-            if (x < 0 || x >= WORLD_VOXELS_X || y < 0 || y >= WORLD_VOXELS_Y) {
+            if (x < 0 || x >= SCREEN_WIDTH_VOXELS || y < 0 || y >= SCREEN_HEIGHT_VOXELS) {
                 return false;
             }
             
@@ -37,10 +38,13 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
             int localVoxelX = x % CHUNK_SIZE;
             int localVoxelY = y % CHUNK_SIZE;
             
-            if (chunkX >= 0 && chunkX < WORLD_CHUNKS_X && 
-                chunkY >= 0 && chunkY < WORLD_CHUNKS_Y) {
-                Chunk* chunk = voxelWorld->chunks[chunkX][chunkY];
+            if (chunkX >= 0 && chunkX < SCREEN_WIDTH_CHUNKS && 
+                chunkY >= 0 && chunkY < SCREEN_HEIGHT_CHUNKS) {
+                Chunk* chunk = voxelWorld->chunks[chunkY][chunkX];
                 if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
+                    Jump *jump = &ecsWorld->jump[e];
+                    jump->isAbleToJump = true;
+                    jump->currentJumps = 0;
                     return false; // Collision detected
                 }
             }
@@ -50,15 +54,6 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World*
     return true; // No collision
 }
 
-// int CalculateFrameRate(uint32_t *current_time, uint32_t *last_time) {
-//     frame_count++;
-//     Uint32 current_time = SDL_GetTicks();
-//     if (current_time - fps_last_time >= 1000) {
-//         fps = frame_count;
-//         frame_count = 0;
-//         fps_last_time = current_time;
-//     }
-// }
 int CalculateFrameRate(FPSCounter* counter) {
     Uint32 current_time = SDL_GetTicks();
     counter->frame_count++;
