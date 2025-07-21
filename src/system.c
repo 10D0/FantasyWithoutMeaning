@@ -5,8 +5,11 @@
 #include "SDL2/SDL_keyboard.h"
 #include "gameData.h"
 #include "gameLogic.h"
+#include <SDL2/SDL_events.h>
+#include <SDL2/SDL_mouse.h>
 #include <SDL2/SDL_scancode.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World *world){
     bool modified = false;
@@ -26,7 +29,6 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
 
             Velocity *vel = &ecsWorld->velocity[e];
             vel->dx = 0; 
-            
             if(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]
 #ifdef VITA_BUILD
             || ctrl.ly > 0xDF
@@ -68,9 +70,9 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 Collider *col = &ecsWorld->collider[e];             
 
                 for (int32_t _y = pos->y - PIXELS_PER_VOXEL; _y < pos->y + col->h + 2*PIXELS_PER_VOXEL; _y+=PIXELS_PER_VOXEL
-) {                  
-    // Convert pixel to voxel coordinates
-    int32_t _y_voxel = _y / PIXELS_PER_VOXEL;
+                ) {                  
+                    // Convert pixel to voxel coordinates
+                    int32_t _y_voxel = _y / PIXELS_PER_VOXEL;
     
                     // Skip if Y is out of world bounds
                     if (_y_voxel < 0 || _y_voxel >= SCREEN_HEIGHT_VOXELS) continue;
@@ -93,7 +95,7 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                         // Ensure chunk exists (defensive programming)
                         if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
                             _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
-                            printf("lols\n");
+                            //printf("lols\n");
                                 // Modify voxel
                             Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
                             chunk->voxels[_x_local][_y_local].materialType = AIR;
@@ -118,6 +120,19 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                     }
 
                 }
+            }
+            int x,y;
+            if(SDL_GetMouseState(&x, &y) == 1){
+                int32_t _x_voxel = x / PIXELS_PER_VOXEL;
+                int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
+                int32_t _x_local = _x_voxel % CHUNK_SIZE; 
+                int32_t _y_voxel = y / PIXELS_PER_VOXEL;  
+                int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
+                int32_t _y_local = _y_voxel % CHUNK_SIZE;     
+                Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
+                            chunk->voxels[_x_local][_y_local].materialType = AIR;
+                            chunk->voxels[_x_local][_y_local].is_dense = false;
+                modified = true; 
             }
             input->space_was_pressed = input->space_pressed;
         }
