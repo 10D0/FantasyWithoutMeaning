@@ -6,53 +6,66 @@
 #include <stdbool.h>
 
 bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World* voxelWorld) {
+    
     Position *pos = &ecsWorld->position[e];
     Collider *col = &ecsWorld->collider[e];
     
     // Player dimensions in pixels
-    const int player_width = col->w;
-    const int player_height = col->h;
+    const int32_t player_width = col->w;
+    const int32_t player_height = col->h;
     
     // Calculate future bounding box
-    int future_left = pos->x + offsetX;
-    int future_top = pos->y + offsetY;
-    int future_right = future_left + col->w;
-    int future_bottom = future_top + col->h;
+    int32_t future_left = pos->x + offsetX;
+    int32_t future_top = pos->y + offsetY;
+    int32_t future_right = future_left + player_width;
+    int32_t future_bottom = future_top + player_height;
     
-    // Convert to voxel coordinates
-    int min_voxel_x = future_left / PIXELS_PER_VOXEL;
-    int min_voxel_y = future_top / PIXELS_PER_VOXEL;
-    int max_voxel_x = future_right / PIXELS_PER_VOXEL;
-    int max_voxel_y = future_bottom / PIXELS_PER_VOXEL;
+    // Convert to voxel coordinates (using floor division)
+    int32_t min_voxel_x = future_left / PIXELS_PER_VOXEL;
+    int32_t min_voxel_y = future_top / PIXELS_PER_VOXEL;
+    int32_t max_voxel_x = (future_right + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
+    int32_t max_voxel_y = (future_bottom + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     
+    const int world_width_voxels = voxelWorld->width_chunks * CHUNK_SIZE;
+    const int world_height_voxels = voxelWorld->height_chunks * CHUNK_SIZE;
     // Check all voxels under the player's area
-    for (int y = min_voxel_y; y <= max_voxel_y; y++) {
-        for (int x = min_voxel_x; x <= max_voxel_x; x++) {
-            // Skip if outside world bounds
-            if (x < 0 || x >= SCREEN_WIDTH_VOXELS || y < 0 || y >= SCREEN_HEIGHT_VOXELS) {
-                printf("borders\tleft border: %d\nright border: %d\ntop border: %d\nbottom border: %d\nplayer x: %d, y: %d\n",0,SCREEN_WIDTH_VOXELS,0,SCREEN_HEIGHT_VOXELS,x,y);
+    for (int32_t y = min_voxel_y; y <= max_voxel_y; y++) {
+        for (int32_t x = min_voxel_x; x <= max_voxel_x; x++) {
+            // Use WORLD dimensions instead of SCREEN dimensions
+            if (x < 0 || x >= world_width_voxels || 
+                y < 0 || y >= world_height_voxels) {
                 return false;
             }
             
-            int chunkX = x / CHUNK_SIZE;
-            int chunkY = y / CHUNK_SIZE;
-            int localVoxelX = x % CHUNK_SIZE;
-            int localVoxelY = y % CHUNK_SIZE;
+            int32_t chunkX = x / CHUNK_SIZE;
+            int32_t chunkY = y / CHUNK_SIZE;
+            int32_t localVoxelX = x % CHUNK_SIZE;
+            int32_t localVoxelY = y % CHUNK_SIZE;
             
-            if (chunkX >= 0 && chunkX < SCREEN_WIDTH_CHUNKS && 
-                chunkY >= 0 && chunkY < SCREEN_HEIGHT_CHUNKS) {
-                Chunk* chunk = voxelWorld->chunks[chunkX][chunkY];
+            // Check chunk boundaries
+            if (chunkX >= 0 && chunkX < voxelWorld->width_chunks && 
+                chunkY >= 0 && chunkY < voxelWorld->height_chunks) {
+                Chunk* chunk = voxelWorld->chunks[chunkY][chunkX];
+                
+                // Null-check chunk pointer
+                if (!chunk) {
+                    fprintf(stderr, "Missing chunk at [%d][%d]\n", chunkX, chunkY);
+                    return false;
+                }
+                
                 if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
-                    //printf("on the ground\n");
                     Jump *jump = &ecsWorld->jump[e];
                     jump->isAbleToJump = true;
                     jump->currentJumps = 0;
-                    return false; // Collision detected
+                    return false;
                 }
+            }
+            else {
+                return false;
             }
         }
     }
-    return true; // No collision
+    return true;
 }
 
 int CalculateFrameRate(FPSCounter* counter) {

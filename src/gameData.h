@@ -27,15 +27,15 @@
 #define TERRAIN_RANGE 8*2
 #define DETAIL_RANGE 4*5
 
-static uint32_t SCREEN_WIDTH;
-static uint32_t SCREEN_HEIGHT;
-static uint32_t SCREEN_WIDTH_CHUNKS;
-static uint32_t SCREEN_HEIGHT_CHUNKS;
-static uint32_t SCREEN_WIDTH_VOXELS;
-static uint32_t SCREEN_HEIGHT_VOXELS;
+static int32_t SCREEN_WIDTH;
+static int32_t SCREEN_HEIGHT;
+static int32_t SCREEN_WIDTH_CHUNKS;
+static int32_t SCREEN_HEIGHT_CHUNKS;
+static int32_t SCREEN_WIDTH_VOXELS;
+static int32_t SCREEN_HEIGHT_VOXELS;
 
-static uint32_t SCREEN_WIDTH_OFFSET;
-static uint32_t SCREEN_HEIGHT_OFFSET;
+static int32_t SCREEN_WIDTH_OFFSET;
+static int32_t SCREEN_HEIGHT_OFFSET;
 
 typedef enum {
     AIR = 0,
@@ -66,6 +66,8 @@ typedef struct{
 
 typedef struct {
     Chunk ***chunks; 
+    int width_chunks;
+    int height_chunks; 
 } World;
 
 typedef struct {
@@ -79,7 +81,10 @@ typedef struct  {
     SDL_Window* window;
     SDL_Renderer* renderer;
     World* world;
-    uint32_t seed; 
+    uint32_t seed;  
+    
+    SDL_Texture* worldTexture;
+    bool worldTextureDirty; 
 } Game;
 typedef struct {
     bool space_pressed;

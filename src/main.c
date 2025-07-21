@@ -36,7 +36,10 @@ void generate_world(Game* game);
 void draw_world(Game* game);
 void free_world(World* world);
 
+void update_world_texture(Game* game);
+
 void calculate_screen_segemntation();
+
 int main(int argc, char **argv)
 {
     game = malloc(sizeof(Game));
@@ -45,6 +48,10 @@ int main(int argc, char **argv)
     game->renderer = NULL;
     game->world = NULL;
     game->seed = 0;
+    game->worldTexture = NULL;
+    game->worldTextureDirty = true;
+
+
     //game->input.space_was_pressed = game->input.space_pressed;
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     //game->input.space_pressed = keys[SDL_SCANCODE_SPACE];
@@ -52,12 +59,11 @@ int main(int argc, char **argv)
     if(sdl_initialize(game)){
         sdl_cleanup(game,EXIT_FAILURE);
     }
-
     calculate_screen_segemntation();
+
 
     game_init();
     generate_world(game);
-printf("lol\n");
 
     Uint32 prev_time = SDL_GetTicks(); 
     bool running = true;
@@ -65,11 +71,13 @@ printf("lol\n");
 	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 	SceCtrlData ctrl;
 #endif
+
     while (running) {
-         int fps = CalculateFrameRate(&fpsCounter);
+        int fps = CalculateFrameRate(&fpsCounter);
         char charFps[20];
         sprintf(charFps, "%d fps", fps);
         SDL_SetWindowTitle(game->window, charFps);
+
 #ifdef VITA_BUILD
         sceCtrlPeekBufferPositive(0, &ctrl, 1);
 #endif  
@@ -83,7 +91,6 @@ printf("lol\n");
         Uint32 current_time = SDL_GetTicks();
         
         float delta_time = (current_time - prev_time) / 100.0f;
-        
         prev_time = current_time;
 
         
@@ -97,11 +104,16 @@ printf("lol\n");
                 }
             }
         }
-        InputSystem(ecsWorld, delta_time, &input,game->world);
+        bool worldModified = InputSystem(ecsWorld, delta_time, &input, game->world);
+        if (worldModified) {
+            game->worldTextureDirty = true;
+        }
         PhysicSystem(ecsWorld, delta_time, game->world);
         HealthSystem(ecsWorld);
         SDL_RenderClear(game->renderer);
-
+        if (game->worldTextureDirty) {
+            update_world_texture(game);
+        }
         draw_world(game);
         RenderSystem(ecsWorld,game->renderer);
 
@@ -155,6 +167,54 @@ bool sdl_initialize(Game *game){
     srand(game->seed);
     return false;
 }
+
+void update_world_texture(Game* game) {
+    if (!game->worldTexture) {
+        int texWidth = SCREEN_WIDTH_VOXELS * PIXELS_PER_VOXEL;
+        int texHeight = SCREEN_HEIGHT_VOXELS * PIXELS_PER_VOXEL;
+        game->worldTexture = SDL_CreateTexture(
+            game->renderer,
+            SDL_PIXELFORMAT_RGBA8888,
+            SDL_TEXTUREACCESS_TARGET,
+            texWidth,
+            texHeight
+        );
+        if (!game->worldTexture) {
+            fprintf(stderr, "Failed to create world texture: %s\n", SDL_GetError());
+            return;
+        }
+    }
+
+    SDL_SetRenderTarget(game->renderer, game->worldTexture);
+    SDL_SetRenderDrawColor(game->renderer, 0, 0, 0, 0);
+    SDL_RenderClear(game->renderer);
+
+    World *world = game->world;
+    for(int cy = 0; cy < SCREEN_HEIGHT_CHUNKS; cy++) {
+        for(int cx = 0; cx < SCREEN_WIDTH_CHUNKS; cx++) {
+            Chunk *chunk = world->chunks[cy][cx];
+            for(int vy = 0; vy < CHUNK_SIZE; vy++) {
+                for(int vx = 0; vx < CHUNK_SIZE; vx++) {
+                    Voxel* voxel = &chunk->voxels[vx][vy];
+                    if (voxel->materialType == AIR) continue;
+
+                    int worldX = cx * CHUNK_SIZE + vx;
+                    int worldY = cy * CHUNK_SIZE + vy;
+                    int screenX = worldX * PIXELS_PER_VOXEL;
+                    int screenY = worldY * PIXELS_PER_VOXEL;
+
+                    SDL_Rect rect = {screenX, screenY, PIXELS_PER_VOXEL, PIXELS_PER_VOXEL};
+
+                    // ... color setting same as draw_world ...
+                    SDL_RenderFillRect(game->renderer, &rect);
+                }
+            }
+        }
+    }
+    SDL_SetRenderTarget(game->renderer, NULL);
+    game->worldTextureDirty = false;
+}
+
 void game_init() {
     printf("%s","init ecs logic...\n");
     ECS_init(ecsWorld,256);
@@ -193,6 +253,7 @@ void sdl_cleanup(Game *game, int exit_status){
     free_world(game->world);
     SDL_DestroyRenderer(game->renderer);
     SDL_DestroyWindow(game->window);
+    SDL_DestroyTexture(game->worldTexture);
     SDL_Quit();
     printf("Cleaned\n");
     exit(exit_status);
@@ -202,7 +263,9 @@ void generate_world(Game *game){
     printf("%s","Generating world...\n");
     // allocate 
     game->world = malloc(sizeof(World));
-
+    game->world->width_chunks = SCREEN_WIDTH_CHUNKS;
+    game->world->height_chunks = SCREEN_HEIGHT_CHUNKS;
+    
     int totalChanks = SCREEN_WIDTH_CHUNKS * SCREEN_HEIGHT_CHUNKS;
     
     game->world->chunks = malloc(sizeof(Chunk**) * SCREEN_HEIGHT_CHUNKS);
@@ -289,7 +352,7 @@ void generate_world(Game *game){
                     }
 
                     chunk->voxels[voxels_x][voxels_y].health = 100;
-                    chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY >SCREEN_HEIGHT/2);
+                    chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY > SCREEN_HEIGHT / 2);
                 }
             }
         }
@@ -316,8 +379,8 @@ void draw_world(Game* game) {
                     
                     // Draw scaled voxel
                     SDL_Rect rect = {
-                        .x = screenX+SCREEN_WIDTH_OFFSET,
-                        .y = screenY+SCREEN_HEIGHT_OFFSET,
+                        .x = screenX + SCREEN_WIDTH_OFFSET,
+                        .y = screenY + SCREEN_HEIGHT_OFFSET,
                         .w = PIXELS_PER_VOXEL,
                         .h = PIXELS_PER_VOXEL
                     };
@@ -354,17 +417,17 @@ void draw_world(Game* game) {
 void free_world(World* world) {
     if (!world) return;
     if(world->chunks){
-        for(int y = 0; y < SCREEN_HEIGHT_CHUNKS; y++) {  // Use CHUNK dimensions
+        for(int y = 0; y < world->height_chunks; y++) {  // Use world's dimensions
             if (world->chunks[y]) {
-                for(int x = 0; x < SCREEN_WIDTH_CHUNKS; x++) {  // Use CHUNK dimensions
-                    if(world->chunks[y][x]) {  // Check pointer validity
-                        free(world->chunks[y][x]);  // Free individual chunk
+                for(int x = 0; x < world->width_chunks; x++) {
+                    if(world->chunks[y][x]) {
+                        free(world->chunks[y][x]);
                     }
                 }
-                free(world->chunks[y]);  // Free row pointers
+                free(world->chunks[y]);
             }
         }
-        free(world->chunks);  // Free top-level array
+        free(world->chunks);
     } 
     free(world);
 }
@@ -389,5 +452,5 @@ void calculate_screen_segemntation(){
     SCREEN_WIDTH_OFFSET = (SCREEN_WIDTH - SCREEN_WIDTH_CHUNKS  *CHUNK_SIZE) / 2; // left & right offset
     SCREEN_HEIGHT_OFFSET = (SCREEN_HEIGHT - SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE) / 2; // top && down offset
 
-    //printf("pixels\tw: %d\th: %d\nchunks:\tw: %d\th: %d\nvoxels:\tw: %d\th: %d\noffset:\tw: %d\th: %d\n",SCREEN_WIDTH,SCREEN_HEIGHT,SCREEN_WIDTH_CHUNKS,SCREEN_HEIGHT_CHUNKS,SCREEN_WIDTH_VOXELS,SCREEN_HEIGHT_VOXELS,SCREEN_WIDTH_OFFSET,SCREEN_HEIGHT_OFFSET);
+    printf("pixels\tw: %d\th: %d\nchunks:\tw: %d\th: %d\nvoxels:\tw: %d\th: %d\noffset:\tw: %d\th: %d\n",SCREEN_WIDTH,SCREEN_HEIGHT,SCREEN_WIDTH_CHUNKS,SCREEN_HEIGHT_CHUNKS,SCREEN_WIDTH_VOXELS,SCREEN_HEIGHT_VOXELS,SCREEN_WIDTH_OFFSET,SCREEN_HEIGHT_OFFSET);
 }
