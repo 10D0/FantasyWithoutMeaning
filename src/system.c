@@ -118,11 +118,25 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                     if(jump->currentJumps == jump->jumpCount){
                         jump->isAbleToJump = false;
                     }
-
                 }
             }
             int x,y;
             if(SDL_GetMouseState(&x, &y) == 1){
+                Position *pos = &ecsWorld->position[e];
+                uint16_t breakLong = 8*PIXELS_PER_VOXEL;
+                // if(
+                //     !(pos->x - (breakLong * PIXELS_PER_VOXEL) < x && x < pos->x + (breakLong * PIXELS_PER_VOXEL)
+                //     && 
+                //     pos->y - (breakLong * PIXELS_PER_VOXEL) < y && y < pos->y + (breakLong * PIXELS_PER_VOXEL))
+                // )
+                int16_t dx = pos->x - x,
+                        dy = pos->y - y;
+                uint16_t dd = sqrt(pow(dx,2) + pow(dy,2));
+                    printf("%d\n",dd);
+                if(
+                    breakLong <= dd
+                )
+                    continue;
                 int32_t _x_voxel = x / PIXELS_PER_VOXEL;
                 int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
                 int32_t _x_local = _x_voxel % CHUNK_SIZE; 
