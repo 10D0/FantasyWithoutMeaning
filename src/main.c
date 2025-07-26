@@ -23,6 +23,15 @@
 #include <freetype2/freetype/freetype.h>
 #endif
 
+int32_t SCREEN_WIDTH;
+int32_t SCREEN_HEIGHT;
+int32_t SCREEN_WIDTH_CHUNKS;
+int32_t SCREEN_HEIGHT_CHUNKS;
+int32_t SCREEN_WIDTH_VOXELS;
+int32_t SCREEN_HEIGHT_VOXELS;
+int32_t SCREEN_WIDTH_OFFSET;
+int32_t SCREEN_HEIGHT_OFFSET;
+
 ECSWorld *ecsWorld;
 Game *game;
 FPSCounter fpsCounter = {0};
@@ -71,7 +80,6 @@ int main(int argc, char **argv)
 	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 	SceCtrlData ctrl;
 #endif
-
     while (running) {
         int fps = CalculateFrameRate(&fpsCounter);
         char charFps[20];
@@ -114,9 +122,9 @@ int main(int argc, char **argv)
         HealthSystem(ecsWorld);
         SDL_RenderClear(game->renderer);
 
-        if (game->worldTextureDirty) {
-            update_world_texture(game);
-        }
+        // if (game->worldTextureDirty) {
+        //     update_world_texture(game);
+        // }
         draw_world(game);
         RenderSystem(ecsWorld,game->renderer);
 
@@ -362,8 +370,13 @@ void generate_world(Game *game){
 
 void draw_world(Game* game) {
     World *world = game->world;
-    for(int cy = 0; cy < SCREEN_HEIGHT_CHUNKS; cy++) {
-        for(int cx = 0; cx < SCREEN_WIDTH_CHUNKS; cx++) {
+     int start_cx = 0;
+    int end_cx = SCREEN_WIDTH / (CHUNK_SIZE * PIXELS_PER_VOXEL);
+    int start_cy = 0;
+    int end_cy = SCREEN_HEIGHT / (CHUNK_SIZE * PIXELS_PER_VOXEL);
+
+    for (int cy = start_cy; cy <= end_cy && cy < SCREEN_HEIGHT_CHUNKS; cy++) {
+        for (int cx = start_cx; cx <= end_cx && cx < SCREEN_WIDTH_CHUNKS; cx++) {
             Chunk *chunk = world->chunks[cy][cx];
             
             for(int vy = 0; vy < CHUNK_SIZE; vy++) {
@@ -419,16 +432,16 @@ void free_world(World* world) {
     if (world) {
         for(int y = 0; y <SCREEN_HEIGHT_CHUNKS; y++){
             for(int x = 0; x <SCREEN_WIDTH_CHUNKS; x++){
-                if(world->chunks[x][y]){
+                if(world->chunks[y][x]){
                     // for(int vy = 0; vy < CHUNK_SIZE; vy++){
                     //     for(int vx = 0; vx < CHUNK_SIZE; vx++){
                     //         free(world->chunks[x][y]->voxels[vx][vy].entity);
                     //     }  
                     // }
-                    free(world->chunks[x][y]);
+                    free(world->chunks[y][x]);
                 }
-                free(world->chunks[y]);
             }
+            free(world->chunks[y]);
         }
         free(world->chunks);
     } 
@@ -449,8 +462,8 @@ void calculate_screen_segemntation(){
     SCREEN_WIDTH_CHUNKS = (int)(SCREEN_WIDTH / CHUNK_SIZE); // count of chunks
     SCREEN_HEIGHT_CHUNKS = (int)(SCREEN_HEIGHT / CHUNK_SIZE);
     // voxels sizes
-    SCREEN_WIDTH_VOXELS = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE / PIXELS_PER_VOXEL;
-    SCREEN_HEIGHT_VOXELS = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE / PIXELS_PER_VOXEL;
+    SCREEN_WIDTH_VOXELS = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE ;
+    SCREEN_HEIGHT_VOXELS = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE;
 
     SCREEN_WIDTH_OFFSET = (SCREEN_WIDTH - SCREEN_WIDTH_CHUNKS  *CHUNK_SIZE) / 2; // left & right offset
     SCREEN_HEIGHT_OFFSET = (SCREEN_HEIGHT - SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE) / 2; // top && down offset

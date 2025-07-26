@@ -132,16 +132,14 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 // )
                 int16_t dx = pos->x - x,
                         dy = pos->y - y;
-                uint16_t dd = sqrt(pow(dx,2) + pow(dy,2));
-                    printf("%d\n",dd);
                 if(
-                    breakLong <= dd
+                    breakLong*breakLong <= dx*dx + dy*dy
                 )
                     continue;
-                int32_t _x_voxel = x / PIXELS_PER_VOXEL;
+                int32_t _x_voxel = (x-PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;
                 int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
                 int32_t _x_local = _x_voxel % CHUNK_SIZE; 
-                int32_t _y_voxel = y / PIXELS_PER_VOXEL;  
+                int32_t _y_voxel = (y-PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;  
                 int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
                 int32_t _y_local = _y_voxel % CHUNK_SIZE;     
                 Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
@@ -156,35 +154,67 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
     return modified;         
 }
     
-void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world){
-    for(int32_t i = 0; i < ecsWorld->count; ++i){
+void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
+    for(int32_t i = 0; i < ecsWorld->count; ++i) {
         EntityId e = ecsWorld->entities[i];
         Position *pos = &ecsWorld->position[e];
         Velocity *vel = &ecsWorld->velocity[e];
+        Collider *col = &ecsWorld->collider[e];
 
         vel->dy += GRAVITY * delta_time;
         
-        int newX = pos->x + (vel->dx * delta_time);
-        if (can_move_to(ecsWorld, e, newX - pos->x, 0, world)) {
-            pos->x = newX;
-        } 
-        else {
-            int extraNewY = pos->y - PIXELS_PER_VOXEL;
-            if (can_move_to(ecsWorld, e, newX - pos->x, extraNewY - pos->y, world)) {
-                pos->x = newX;
-                pos->y = extraNewY;
+        // Horizontal movement with wall sliding (unchanged)
+        int dx = (int)(vel->dx * delta_time);
+        int newX = pos->x;
+        
+        if (dx != 0) {
+            int sign = (dx > 0) ? 1 : -1;
+            int step = 0;
+            
+            for (; step != dx; step += sign) {
+                newX = pos->x + step;
+                if (!can_move_to(ecsWorld, e, step, 0, world)) {
+                    newX -= sign;
+                    break;
+                }
+            }
+            
+            if (step != dx) {
+                int extraNewY = pos->y - PIXELS_PER_VOXEL;
+                if (can_move_to(ecsWorld, e, dx, extraNewY - pos->y, world)) {
+                    newX = pos->x + dx;
+                    pos->y = extraNewY;
+                }
             }
         }
+        pos->x = newX;
         
-        int newY = pos->y + (vel->dy * delta_time);
-        if (can_move_to(ecsWorld, e, 0, newY - pos->y, world)) {
-            pos->y = newY;
+        // Vertical movement with pixel-by-pixel detection
+        int dy = (int)(vel->dy * delta_time);
+        int newY = pos->y;
+        
+        if (dy != 0) {
+            int sign = (dy > 0) ? 1 : -1;
+            int step = 0;
+            
+            // Move pixel by pixel until collision
+            for (; step != dy; step += sign) {
+                newY = pos->y + step;
+                if (!can_move_to(ecsWorld, e, 0, step, world)) {
+                    newY -= sign;  // Step back before collision
+                    break;
+                }
+            }
+            
+            // Reset vertical velocity when hitting ceiling or ground
+            if (step != dy) {
+                vel->dy = 0;
+            }
         }
-        else {
-            vel->dy = 0;
-        }
-        vel->dx *= 0.8f;
-        vel->dy *= 0.8f;
+        pos->y = newY;
+        
+        vel->dx *= 0.9f;
+        vel->dy *= 0.9f;
     }
 }
 
@@ -198,7 +228,8 @@ void RenderSystem(ECSWorld *ecsWorld,SDL_Renderer *renderer){
             pos->x+SCREEN_WIDTH_OFFSET,
             pos->y+SCREEN_HEIGHT_OFFSET,
             r->w,
-            r->h};
+            r->h
+        };
             
         SDL_SetRenderDrawColor(renderer, r->color.r,r->color.g,r->color.b,r->color.a);
         SDL_RenderFillRect(renderer, &rect);

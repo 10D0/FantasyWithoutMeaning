@@ -12,6 +12,7 @@
 #define BASE_HEIGHT 10
 #define TERRAIN_RANGE 8*2
 #define DETAIL_RANGE 4*5
+#define GRAVITY 9,81 * 100
 
 #define CHUNK_SIZE 16
 
@@ -26,21 +27,17 @@
 //#define SCREEN_HEIGHT (SCREEN_HEIGHT_VOXELS * PIXELS_PER_VOXEL)
 
 
-#define GRAVITY 9,81 * 100
 
-#define BASE_HEIGHT 10
-#define TERRAIN_RANGE 8*2
-#define DETAIL_RANGE 4*5
 
-static int32_t SCREEN_WIDTH;
-static int32_t SCREEN_HEIGHT;
-static int32_t SCREEN_WIDTH_CHUNKS;
-static int32_t SCREEN_HEIGHT_CHUNKS;
-static int32_t SCREEN_WIDTH_VOXELS;
-static int32_t SCREEN_HEIGHT_VOXELS;
+extern int32_t SCREEN_WIDTH;
+extern int32_t SCREEN_HEIGHT;
+extern int32_t SCREEN_WIDTH_CHUNKS;
+extern int32_t SCREEN_HEIGHT_CHUNKS;
+extern int32_t SCREEN_WIDTH_VOXELS;
+extern int32_t SCREEN_HEIGHT_VOXELS;
 
-static int32_t SCREEN_WIDTH_OFFSET;
-static int32_t SCREEN_HEIGHT_OFFSET;
+extern int32_t SCREEN_WIDTH_OFFSET;
+extern int32_t SCREEN_HEIGHT_OFFSET;
 
 typedef enum {
     AIR = 0,

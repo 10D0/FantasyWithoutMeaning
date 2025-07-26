@@ -5,10 +5,20 @@
 #include <SDL2/SDL_timer.h>
 #include <stdbool.h>
 
+#define max(a,b) \
+   ({ __typeof__ (a) _a = (a); \
+       __typeof__ (b) _b = (b); \
+     _a > _b ? _a : _b; })
+
+#define min(a,b) \
+   ({ __typeof__ (a) _a = (a); \
+       __typeof__ (b) _b = (b); \
+     _a < _b ? _a : _b; })
+
 bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World* voxelWorld) {
-    
     Position *pos = &ecsWorld->position[e];
     Collider *col = &ecsWorld->collider[e];
+    //printf("pos\tx %d y %d\noffset\tx %d y %d\nborders %d %d %d %d\n",pos->x,pos->y,offsetX,offsetY,0,0,SCREEN_WIDTH,SCREEN_HEIGHT);
     
     // Player dimensions in pixels
     const int32_t player_width = col->w;
@@ -26,16 +36,15 @@ bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World
     int32_t max_voxel_x = (future_right + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     int32_t max_voxel_y = (future_bottom + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     
+    if (future_left < 0 + SCREEN_WIDTH_OFFSET || future_right > SCREEN_WIDTH - SCREEN_WIDTH_OFFSET ||
+        future_top < 0 + SCREEN_HEIGHT_OFFSET || future_bottom > SCREEN_HEIGHT - SCREEN_HEIGHT_OFFSET) {
+        return false;
+    }
     const int world_width_voxels = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE;
     const int world_height_voxels = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE;
-
-    for (int y = min_voxel_y; y <= max_voxel_y; y++) {
-        for (int x = min_voxel_x; x <= max_voxel_x; x++) {
-            // Skip if outside world bounds
-            if (x < 0 || x >= SCREEN_WIDTH_VOXELS || y < 0 || y >= SCREEN_HEIGHT_VOXELS) {
-                return false;
-            }
-            
+    
+    for (int y = min_voxel_y; y < max_voxel_y; y++) {
+        for (int x = min_voxel_x; x < max_voxel_x; x++) {     
             int32_t chunkX = x / CHUNK_SIZE;
             int32_t chunkY = y / CHUNK_SIZE;
             int32_t localVoxelX = x % CHUNK_SIZE;
@@ -45,17 +54,15 @@ bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World
                 chunkY >= 0 && chunkY < SCREEN_HEIGHT_CHUNKS) {
                 Chunk* chunk = voxelWorld->chunks[chunkY][chunkX];
                 if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
-                    Jump *jump = &ecsWorld->jump[e];
-                    jump->isAbleToJump = true;
-                    jump->currentJumps = 0;
+                    if(chunk->voxels[pos->x/PIXELS_PER_VOXEL%CHUNK_SIZE][localVoxelY+1].is_dense
+                        ||
+                        chunk->voxels[(pos->x+PIXELS_PER_VOXEL)/PIXELS_PER_VOXEL%CHUNK_SIZE][localVoxelY+1].is_dense
+                    ){
+                        Jump *jump = &ecsWorld->jump[e];
+                        jump->isAbleToJump = true;
+                        jump->currentJumps = 0;
+                    }
                     return false; // Collision detected
-                }
-                
-                if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
-                    Jump *jump = &ecsWorld->jump[e];
-                    jump->isAbleToJump = true;
-                    jump->currentJumps = 0;
-                    return false;
                 }
             }
             else {
