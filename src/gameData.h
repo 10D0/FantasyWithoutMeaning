@@ -9,17 +9,22 @@
 
 #define WINDOW_TITLE "SDl2 voxels"
 
+#define BASE_HEIGHT 10
+#define TERRAIN_RANGE 8*2
+#define DETAIL_RANGE 4*5
+
 #define CHUNK_SIZE 16
 
 // screen sizes
 #define PIXELS_PER_VOXEL 8
 
-//#define WORLD_CHUNKS_X 10
-//#define WORLD_CHUNKS_Y 5
-//#define WORLD_VOXELS_X (WORLD_CHUNKS_X * CHUNK_SIZE)
-//#define WORLD_VOXELS_Y (WORLD_CHUNKS_Y * CHUNK_SIZE)
-//#define SCREEN_WIDTH (WORLD_VOXELS_X * PIXELS_PER_VOXEL)
-//#define SCREEN_HEIGHT (WORLD_VOXELS_Y * PIXELS_PER_VOXEL)
+//#define SCREEN_WIDTH_CHUNKS 10
+//#define SCREEN_HEIGHT_CHUNKS 5
+//#define SCREEN_WIDTH_VOXELS (SCREEN_WIDTH_CHUNKS * CHUNK_SIZE)
+//#define SCREEN_HEIGHT_VOXELS (SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE)
+//#define SCREEN_WIDTH (SCREEN_WIDTH_VOXELS * PIXELS_PER_VOXEL)
+//#define SCREEN_HEIGHT (SCREEN_HEIGHT_VOXELS * PIXELS_PER_VOXEL)
+
 
 #define GRAVITY 9,81 * 100
 
@@ -66,8 +71,6 @@ typedef struct{
 
 typedef struct {
     Chunk ***chunks; 
-    int width_chunks;
-    int height_chunks; 
 } World;
 
 typedef struct {

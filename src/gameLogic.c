@@ -26,14 +26,13 @@ bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World
     int32_t max_voxel_x = (future_right + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     int32_t max_voxel_y = (future_bottom + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     
-    const int world_width_voxels = voxelWorld->width_chunks * CHUNK_SIZE;
-    const int world_height_voxels = voxelWorld->height_chunks * CHUNK_SIZE;
-    // Check all voxels under the player's area
-    for (int32_t y = min_voxel_y; y <= max_voxel_y; y++) {
-        for (int32_t x = min_voxel_x; x <= max_voxel_x; x++) {
-            // Use WORLD dimensions instead of SCREEN dimensions
-            if (x < 0 || x >= world_width_voxels || 
-                y < 0 || y >= world_height_voxels) {
+    const int world_width_voxels = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE;
+    const int world_height_voxels = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE;
+
+    for (int y = min_voxel_y; y <= max_voxel_y; y++) {
+        for (int x = min_voxel_x; x <= max_voxel_x; x++) {
+            // Skip if outside world bounds
+            if (x < 0 || x >= SCREEN_WIDTH_VOXELS || y < 0 || y >= SCREEN_HEIGHT_VOXELS) {
                 return false;
             }
             
@@ -42,15 +41,14 @@ bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World
             int32_t localVoxelX = x % CHUNK_SIZE;
             int32_t localVoxelY = y % CHUNK_SIZE;
             
-            // Check chunk boundaries
-            if (chunkX >= 0 && chunkX < voxelWorld->width_chunks && 
-                chunkY >= 0 && chunkY < voxelWorld->height_chunks) {
+            if (chunkX >= 0 && chunkX < SCREEN_WIDTH_CHUNKS && 
+                chunkY >= 0 && chunkY < SCREEN_HEIGHT_CHUNKS) {
                 Chunk* chunk = voxelWorld->chunks[chunkY][chunkX];
-                
-                // Null-check chunk pointer
-                if (!chunk) {
-                    fprintf(stderr, "Missing chunk at [%d][%d]\n", chunkX, chunkY);
-                    return false;
+                if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {
+                    Jump *jump = &ecsWorld->jump[e];
+                    jump->isAbleToJump = true;
+                    jump->currentJumps = 0;
+                    return false; // Collision detected
                 }
                 
                 if (chunk->voxels[localVoxelX][localVoxelY].is_dense) {

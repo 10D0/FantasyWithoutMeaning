@@ -108,9 +108,12 @@ int main(int argc, char **argv)
         if (worldModified) {
             game->worldTextureDirty = true;
         }
+
         PhysicSystem(ecsWorld, delta_time, game->world);
+        //printf("lolss\n");
         HealthSystem(ecsWorld);
         SDL_RenderClear(game->renderer);
+
         if (game->worldTextureDirty) {
             update_world_texture(game);
         }
@@ -219,8 +222,8 @@ void game_init() {
     printf("%s","init ecs logic...\n");
     ECS_init(ecsWorld,256);
     EntityId player = ECS_CreateEntity(ecsWorld);
-    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH_OFFSET+(SCREEN_WIDTH_VOXELS*PIXELS_PER_VOXEL-PIXELS_PER_VOXEL)/2, .y=SCREEN_HEIGHT_OFFSET+2*PIXELS_PER_VOXEL},COMP_POSITION);
-    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=10},COMP_VELOCITY);
+    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=PIXELS_PER_VOXEL*2},COMP_POSITION);
+    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=PIXELS_PER_VOXEL*2},COMP_VELOCITY);
     int w = 2 * PIXELS_PER_VOXEL;
     int h = 4 * PIXELS_PER_VOXEL;
     ECS_AddComponent(
@@ -242,8 +245,8 @@ void game_init() {
     ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true},COMP_PLAYERTAG);
     ECS_AddComponent(ecsWorld, player, &(Jump){
             .currentJumps = 0,
-            .jumpCount = 3,
-            .jumpForce = PIXELS_PER_VOXEL*20,
+            .jumpCount = 2,
+            .jumpForce = PIXELS_PER_VOXEL*10,
             .isAbleToJump = true
         },
         COMP_JUMP);
@@ -263,8 +266,6 @@ void generate_world(Game *game){
     printf("%s","Generating world...\n");
     // allocate 
     game->world = malloc(sizeof(World));
-    game->world->width_chunks = SCREEN_WIDTH_CHUNKS;
-    game->world->height_chunks = SCREEN_HEIGHT_CHUNKS;
     
     int totalChanks = SCREEN_WIDTH_CHUNKS * SCREEN_HEIGHT_CHUNKS;
     
@@ -415,14 +416,16 @@ void draw_world(Game* game) {
 }
 
 void free_world(World* world) {
-    if (!world) return;
-    if(world->chunks){
-        for(int y = 0; y < world->height_chunks; y++) {  // Use world's dimensions
-            if (world->chunks[y]) {
-                for(int x = 0; x < world->width_chunks; x++) {
-                    if(world->chunks[y][x]) {
-                        free(world->chunks[y][x]);
-                    }
+    if (world) {
+        for(int y = 0; y <SCREEN_HEIGHT_CHUNKS; y++){
+            for(int x = 0; x <SCREEN_WIDTH_CHUNKS; x++){
+                if(world->chunks[x][y]){
+                    // for(int vy = 0; vy < CHUNK_SIZE; vy++){
+                    //     for(int vx = 0; vx < CHUNK_SIZE; vx++){
+                    //         free(world->chunks[x][y]->voxels[vx][vy].entity);
+                    //     }  
+                    // }
+                    free(world->chunks[x][y]);
                 }
                 free(world->chunks[y]);
             }
