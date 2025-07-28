@@ -1,10 +1,14 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_events.h>
 #include <SDL2/SDL_keycode.h>
+#include <SDL2/SDL_mutex.h>
 #include <SDL2/SDL_rect.h>
 #include <SDL2/SDL_render.h>
 #include <SDL2/SDL_scancode.h>
+#include <SDL2/SDL_thread.h>
 #include <SDL2/SDL_video.h>
+#include <SDL2/SDL_mutex.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,7 +42,8 @@ FPSCounter fpsCounter = {0};
 InputState input;
 
 bool sdl_initialize(Game* game);
-void game_init();
+void game_init(World *world);
+bool is_position_clear(World *world, int x_vox, int y_vox, int w_px, int h_px);
 void sdl_cleanup(Game* game, int exit_status);
 
 void generate_world(Game* game);
@@ -69,10 +74,14 @@ int main(int argc, char **argv)
         sdl_cleanup(game,EXIT_FAILURE);
     }
     calculate_screen_segemntation();
+    show_loading_screen(game->renderer, 0.0f);
 
-
-    game_init();
     generate_world(game);
+    game_init(game->world);
+
+    // Final loading screen update
+    show_loading_screen(game->renderer, 1.0f);
+    SDL_Delay(500);
 
     Uint32 prev_time = SDL_GetTicks(); 
     bool running = true;
@@ -226,38 +235,113 @@ void update_world_texture(Game* game) {
     game->worldTextureDirty = false;
 }
 
-void game_init() {
-    printf("%s","init ecs logic...\n");
-    ECS_init(ecsWorld,256);
+void game_init(World *world) {
+    printf("%s", "Initializing ECS...\n");
+    ECS_init(ecsWorld, 256);
     EntityId player = ECS_CreateEntity(ecsWorld);
-    ECS_AddComponent(ecsWorld, player, &(Position){.x=SCREEN_WIDTH/2, .y=PIXELS_PER_VOXEL*2},COMP_POSITION);
-    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed=PIXELS_PER_VOXEL*2},COMP_VELOCITY);
+
     int w = 2 * PIXELS_PER_VOXEL;
     int h = 4 * PIXELS_PER_VOXEL;
-    ECS_AddComponent(
-        ecsWorld, 
-        player, 
-        &(Renderable){
-            .w = w, 
-            .h = h,
-            .color = {255, 255, 255, 255}},     
-        COMP_RENDERABLE);
+    int startX = SCREEN_WIDTH / 2;  // Start at screen center
+    int startY = -1;  // Initialize to invalid position
+
+    // Try to find a safe spawn position
+    bool found = false;
     
-    ECS_AddComponent(ecsWorld, 
-        player,
-        &(Collider){
-        .w = w,
-        .h = h,
-        }, 
-    COMP_COLLIDER);
-    ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true},COMP_PLAYERTAG);
-    ECS_AddComponent(ecsWorld, player, &(Jump){
+    // Start from top of world and scan downward
+    for (int y = 0; y < SCREEN_HEIGHT_VOXELS && !found; y++) {
+        // Convert y to pixel position
+        int pixelY = y * PIXELS_PER_VOXEL;
+        
+        // Check positions from center outward
+        for (int offset = 0; offset < SCREEN_WIDTH_VOXELS/2 && !found; offset++) {
+            int x_left = startX/PIXELS_PER_VOXEL - offset;
+            int x_right = startX/PIXELS_PER_VOXEL + offset;
+            
+            // Check left position
+            if (x_left >= 0) {
+                if (is_position_clear(world, x_left, y, w, h)) {
+                    startX = x_left * PIXELS_PER_VOXEL;
+                    startY = pixelY;
+                    found = true;
+                    break;
+                }
+            }
+            
+            // Check right position
+            if (x_right < SCREEN_WIDTH_VOXELS && !found) {
+                if (is_position_clear(world, x_right, y, w, h)) {
+                    startX = x_right * PIXELS_PER_VOXEL;
+                    startY = pixelY;
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Fallback position if no clear space found
+    if (startY == -1) {
+        startX = SCREEN_WIDTH / 2;
+        startY = 2 * PIXELS_PER_VOXEL;
+        printf("Warning: Using fallback player position\n");
+    }
+
+    // Add components to player entity
+    ECS_AddComponent(ecsWorld, player, &(Position){.x = startX, .y = startY}, COMP_POSITION);
+    ECS_AddComponent(ecsWorld, player, &(Velocity){.speed = PIXELS_PER_VOXEL * 2}, COMP_VELOCITY);
+    ECS_AddComponent(ecsWorld, player, 
+        &(Renderable){.w = w, .h = h, .color = {255, 255, 255, 255}}, 
+        COMP_RENDERABLE);
+    ECS_AddComponent(ecsWorld, player, 
+        &(Collider){.w = w, .h = h}, 
+        COMP_COLLIDER);
+    ECS_AddComponent(ecsWorld, player, &(PlayerTag){.value = true}, COMP_PLAYERTAG);
+    ECS_AddComponent(ecsWorld, player, 
+        &(Jump){
             .currentJumps = 0,
             .jumpCount = 2,
-            .jumpForce = PIXELS_PER_VOXEL*10,
+            .jumpForce = PIXELS_PER_VOXEL * 10,
             .isAbleToJump = true
         },
         COMP_JUMP);
+    
+    printf("Player created at %d, %d\n", startX, startY);
+}
+
+// Helper function to check if position is clear
+bool is_position_clear(World *world, int x_vox, int y_vox, int w_px, int h_px) {
+    // Convert player dimensions to voxel space
+    int w_vox = (w_px + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
+    int h_vox = (h_px + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
+    
+    // Check each voxel in player's area
+    for (int dy = 0; dy < h_vox; dy++) {
+        for (int dx = 0; dx < w_vox; dx++) {
+            int checkX = x_vox + dx;
+            int checkY = y_vox + dy;
+            
+            // Skip out-of-bounds positions
+            if (checkX < 0 || checkX >= SCREEN_WIDTH_VOXELS || 
+                checkY < 0 || checkY >= SCREEN_HEIGHT_VOXELS) {
+                return false;
+            }
+            
+            // Get chunk and local coordinates
+            int chunkX = checkX / CHUNK_SIZE;
+            int chunkY = checkY / CHUNK_SIZE;
+            int localX = checkX % CHUNK_SIZE;
+            int localY = checkY % CHUNK_SIZE;
+            
+            // Check if voxel is dense
+            if (world->chunks[chunkY][chunkX]->voxels[localX][localY].is_dense) {
+                return false;
+            }
+        }
+    }
+    
+    // Position is clear if we get here
+    return true;
 }
 void sdl_cleanup(Game *game, int exit_status){
     printf("%s","Cleaning memory...\n");
@@ -270,23 +354,26 @@ void sdl_cleanup(Game *game, int exit_status){
     exit(exit_status);
 }
 
-void generate_world(Game *game){
-    printf("%s","Generating world...\n");
-    // allocate 
-    game->world = malloc(sizeof(World));
-    
-    int totalChanks = SCREEN_WIDTH_CHUNKS * SCREEN_HEIGHT_CHUNKS;
-    
-    game->world->chunks = malloc(sizeof(Chunk**) * SCREEN_HEIGHT_CHUNKS);
-    for(int chunks_y = 0; chunks_y < SCREEN_HEIGHT_CHUNKS; chunks_y++){
-        
-        game->world->chunks[chunks_y] = malloc(sizeof(Chunk*) * SCREEN_WIDTH_CHUNKS);
-        
-        for(int chunks_x = 0; chunks_x < SCREEN_WIDTH_CHUNKS; chunks_x++){
-            game->world->chunks[chunks_y][chunks_x] = malloc(sizeof(Chunk));
-            
-            Chunk *chunk = game->world->chunks[chunks_y][chunks_x];
-            
+typedef struct{
+    int chunksLoaded;
+    int maxChunks;
+} WorldLoading;
+
+typedef struct {
+    int thread_id;
+    SDL_mutex *task_mutex;
+    int xStart, xEnd, yStart, yEnd;
+    World *world;
+    WorldLoading *loading;
+} ThreadData;
+
+
+int GenerateWorldsChunks(void* data){
+    ThreadData* thread_data = (ThreadData*)data;
+    for(int chunks_y = thread_data->yStart;chunks_y<thread_data->yEnd;chunks_y++){
+        for(int chunks_x = thread_data->xStart;chunks_x<thread_data->xEnd;chunks_x++){
+            thread_data->world->chunks[chunks_y][chunks_x] = malloc(sizeof(Chunk));
+            Chunk *chunk = thread_data->world->chunks[chunks_y][chunks_x];
             for(int voxels_y = 0; voxels_y < CHUNK_SIZE; voxels_y++){
                 for(int voxels_x = 0; voxels_x < CHUNK_SIZE; voxels_x++){
                     int worldY = chunks_y * CHUNK_SIZE + voxels_y;
@@ -362,10 +449,77 @@ void generate_world(Game *game){
 
                     chunk->voxels[voxels_x][voxels_y].health = 100;
                     chunk->voxels[voxels_x][voxels_y].is_grounded =  (worldY > SCREEN_HEIGHT / 2);
+
                 }
             }
+            SDL_LockMutex(thread_data->task_mutex);
+            printf("chunk #%d-%d\n", chunks_y, chunks_x);
+            thread_data->loading->chunksLoaded++;
+            float progress = (float)thread_data->loading->chunksLoaded / thread_data->loading->maxChunks;
+            show_loading_screen(game->renderer, progress);
+            SDL_UnlockMutex(thread_data->task_mutex);
+            //chunksCompleted++;
         }
     }
+    //SDL_UnlockMutex(thread_data->task_mutex);
+    return 0;
+}
+
+void GenerateWorldsChunksPool(uint16_t numThreads, World *world, WorldLoading *loading){
+    // SDL_GetCPUCount()
+    SDL_mutex *mutex = SDL_CreateMutex();
+    SDL_Thread **threads = malloc(sizeof(SDL_Thread*) * numThreads);
+    ThreadData *threads_data = malloc(sizeof(ThreadData) * numThreads);
+
+    int rowsPerThread = SCREEN_HEIGHT_CHUNKS / numThreads;
+    int remainder = SCREEN_HEIGHT_CHUNKS % numThreads;
+    int yStart = 0;
+
+    int dx = SCREEN_WIDTH_CHUNKS / numThreads;
+    int dy = SCREEN_HEIGHT_CHUNKS / numThreads;
+    for(int i = 0; i < numThreads; i++){
+        int yEnd = yStart + rowsPerThread;
+        if (i < remainder) {
+            yEnd++;
+        }
+        threads_data[i] = (ThreadData) {
+            .thread_id = i,
+            .task_mutex = mutex,
+            .xStart = 0,
+            .xEnd = SCREEN_WIDTH_CHUNKS,
+            .yStart = yStart,
+            .yEnd = yEnd,
+            .world = world,
+            .loading = loading
+        };
+        threads[i] = SDL_CreateThread(GenerateWorldsChunks, "ChunkGenThread", (void*)&threads_data[i]);
+        yStart = yEnd;
+    }
+
+    // wait until map generated 
+     for (int i = 0; i < numThreads; i++) {
+        SDL_WaitThread(threads[i], NULL);
+    }
+
+    free(threads);
+    free(threads_data);
+    SDL_DestroyMutex(mutex);
+}
+void generate_world(Game *game){
+    printf("%s","Generating world...\n");
+    // allocate memory
+    game->world = malloc(sizeof(World));
+    game->world->chunks = malloc(sizeof(Chunk**) * SCREEN_HEIGHT_CHUNKS);
+    for(int chunks_y = 0; chunks_y < SCREEN_HEIGHT_CHUNKS; chunks_y++){
+        game->world->chunks[chunks_y] = malloc(sizeof(Chunk*) * SCREEN_WIDTH_CHUNKS);
+    }
+    WorldLoading worldLoading ={
+        .chunksLoaded = 0,
+        .maxChunks = SCREEN_HEIGHT_CHUNKS*SCREEN_WIDTH_CHUNKS
+    };
+    
+    uint16_t threads = SDL_GetCPUCount();
+    GenerateWorldsChunksPool(threads,game->world,&worldLoading);
 }
 
 void draw_world(Game* game) {
@@ -447,7 +601,14 @@ void free_world(World* world) {
     } 
     free(world);
 }
+
 void calculate_screen_segemntation(){
+    #ifdef VITA_BUILD
+    // Vita specific screen dimensions
+    SCREEN_WIDTH = 960;
+    SCREEN_HEIGHT = 544;    
+#else
+    // Existing desktop screen detection
     SDL_DisplayMode DM;
     SDL_GetCurrentDisplayMode(0, &DM);
     if (SDL_GetDesktopDisplayMode(0, &DM) != 0)
@@ -458,15 +619,17 @@ void calculate_screen_segemntation(){
     // pixels size
     SCREEN_WIDTH = DM.w;
     SCREEN_HEIGHT = DM.h;
+#endif
+    
     // chunks size
-    SCREEN_WIDTH_CHUNKS = (int)(SCREEN_WIDTH / CHUNK_SIZE); // count of chunks
-    SCREEN_HEIGHT_CHUNKS = (int)(SCREEN_HEIGHT / CHUNK_SIZE);
+    SCREEN_WIDTH_CHUNKS = (int)(SCREEN_WIDTH / (CHUNK_SIZE * PIXELS_PER_VOXEL))*5;
+    SCREEN_HEIGHT_CHUNKS = (int)(SCREEN_HEIGHT / (CHUNK_SIZE * PIXELS_PER_VOXEL))*5;
     // voxels sizes
-    SCREEN_WIDTH_VOXELS = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE ;
+    SCREEN_WIDTH_VOXELS = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE;
     SCREEN_HEIGHT_VOXELS = SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE;
 
-    SCREEN_WIDTH_OFFSET = (SCREEN_WIDTH - SCREEN_WIDTH_CHUNKS  *CHUNK_SIZE) / 2; // left & right offset
-    SCREEN_HEIGHT_OFFSET = (SCREEN_HEIGHT - SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE) / 2; // top && down offset
+    SCREEN_WIDTH_OFFSET = (SCREEN_WIDTH - SCREEN_WIDTH_VOXELS * PIXELS_PER_VOXEL) / 2; // left & right offset
+    SCREEN_HEIGHT_OFFSET = (SCREEN_HEIGHT - SCREEN_HEIGHT_VOXELS * PIXELS_PER_VOXEL) / 2; // top && down offset
 
     printf("pixels\tw: %d\th: %d\nchunks:\tw: %d\th: %d\nvoxels:\tw: %d\th: %d\noffset:\tw: %d\th: %d\n",SCREEN_WIDTH,SCREEN_HEIGHT,SCREEN_WIDTH_CHUNKS,SCREEN_HEIGHT_CHUNKS,SCREEN_WIDTH_VOXELS,SCREEN_HEIGHT_VOXELS,SCREEN_WIDTH_OFFSET,SCREEN_HEIGHT_OFFSET);
 }

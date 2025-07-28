@@ -15,6 +15,8 @@ static int fps = 0;
 
 bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World* voxelWorld);
 
+void show_loading_screen(SDL_Renderer* renderer, float progress);
+void update_loading_progress(float progress);
 //int CalculateFrameRate(uint32_t *current_time, uint32_t *last_time);
 
 typedef struct {

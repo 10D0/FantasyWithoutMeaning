@@ -12,12 +12,21 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef VITA_BUILD
+#include <psp2/ctrl.h>
+#include <psp2/touch.h>
+
+#endif
 
 bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World *world){
     bool modified = false;
 #ifdef VITA_BUILD
-        sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
-        SceCtrlData ctrl;
+    sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    SceCtrlData ctrl;
+    sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, 1);
+	sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
+    SceTouchData touch;
+    int port;
 #endif
     static bool space_was_pressed = false;
     bool space_is_pressed = false;
@@ -73,27 +82,20 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
 
                 for (int32_t _y = pos->y - PIXELS_PER_VOXEL; _y < pos->y + col->h + 2*PIXELS_PER_VOXEL; _y+=PIXELS_PER_VOXEL
                 ) {                  
-                    // Convert pixel to voxel coordinates
                     int32_t _y_voxel = _y / PIXELS_PER_VOXEL;
     
-                    // Skip if Y is out of world bounds
                     if (_y_voxel < 0 || _y_voxel >= SCREEN_HEIGHT_VOXELS) continue;
 
-                    // Compute chunk and local voxel Y
                     int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
                     int32_t _y_local = _y_voxel % CHUNK_SIZE;
                     
                     for (int32_t _x = pos->x - PIXELS_PER_VOXEL; _x < pos->x + col->w + 2*PIXELS_PER_VOXEL; _x+=PIXELS_PER_VOXEL) {
-                        // Convert pixel to voxel coordinates
                         int32_t _x_voxel = _x / PIXELS_PER_VOXEL;
-                        // Skip if X is out of world bounds
                         if (_x_voxel < 0 || _x_voxel >= SCREEN_WIDTH_VOXELS) continue;
 
-                        // Compute chunk and local voxel X
                         int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
                         int32_t _x_local = _x_voxel % CHUNK_SIZE;               
 
-                        // Ensure chunk exists (defensive programming)
                         if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
                             _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
 
@@ -122,14 +124,37 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 }
             }
             int x,y;
+#ifdef VITA_BUILD
+            if(sceTouchPeek(SCE_TOUCH_PORT_FRONT, &touch, 1) >= 0 && touch.reportNum > 0) {
+                x = touch.report[0].x;
+                y = touch.report[0].y;
+                uint16_t breakLong = 8*PIXELS_PER_VOXEL;
+                Position *pos = &ecsWorld->position[e];
+                int16_t dx = pos->x - x;
+                int16_t dy = pos->y - y;
+                if(breakLong*breakLong <= dx*dx + dy*dy) {
+                    continue;  // Skip if too far
+                }
+                
+                int32_t _x_voxel = (x - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;
+                int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
+                int32_t _x_local = _x_voxel % CHUNK_SIZE; 
+                int32_t _y_voxel = (y - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;  
+                int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
+                int32_t _y_local = _y_voxel % CHUNK_SIZE;
+                
+                if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
+                    _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
+                    Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
+                    chunk->voxels[_x_local][_y_local].materialType = AIR;
+                    chunk->voxels[_x_local][_y_local].is_dense = false;
+                    modified = true; 
+                }
+            }
+#else
             if(SDL_GetMouseState(&x, &y) == 1){
                 Position *pos = &ecsWorld->position[e];
                 uint16_t breakLong = 8*PIXELS_PER_VOXEL;
-                // if(
-                //     !(pos->x - (breakLong * PIXELS_PER_VOXEL) < x && x < pos->x + (breakLong * PIXELS_PER_VOXEL)
-                //     && 
-                //     pos->y - (breakLong * PIXELS_PER_VOXEL) < y && y < pos->y + (breakLong * PIXELS_PER_VOXEL))
-                // )
                 int16_t dx = pos->x - x,
                         dy = pos->y - y;
                 if(
@@ -148,9 +173,10 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 modified = true; 
             }
             input->space_was_pressed = input->space_pressed;
+            #endif
         }
-    }
-        
+
+    } 
     return modified;         
 }
     
@@ -163,7 +189,6 @@ void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
 
         vel->dy += GRAVITY * delta_time;
         
-        // Horizontal movement with wall sliding (unchanged)
         int dx = (int)(vel->dx * delta_time);
         int newX = pos->x;
         
@@ -189,7 +214,6 @@ void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
         }
         pos->x = newX;
         
-        // Vertical movement with pixel-by-pixel detection
         int dy = (int)(vel->dy * delta_time);
         int newY = pos->y;
         
@@ -197,16 +221,14 @@ void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
             int sign = (dy > 0) ? 1 : -1;
             int step = 0;
             
-            // Move pixel by pixel until collision
             for (; step != dy; step += sign) {
                 newY = pos->y + step;
                 if (!can_move_to(ecsWorld, e, 0, step, world)) {
-                    newY -= sign;  // Step back before collision
+                    newY -= sign;
                     break;
                 }
             }
             
-            // Reset vertical velocity when hitting ceiling or ground
             if (step != dy) {
                 vel->dy = 0;
             }
@@ -218,21 +240,33 @@ void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
     }
 }
 
-void RenderSystem(ECSWorld *ecsWorld,SDL_Renderer *renderer){
-    for(int32_t i = 0; i < ecsWorld->count;++i){
+void RenderSystem(ECSWorld *ecsWorld, SDL_Renderer *renderer) {
+    for(int32_t i = 0; i < ecsWorld->count; ++i) {
         EntityId e = ecsWorld->entities[i];
         Position *pos = &ecsWorld->position[e];
         Renderable *r = &ecsWorld->renderable[e];
 
-        SDL_Rect rect = {
-            pos->x+SCREEN_WIDTH_OFFSET,
-            pos->y+SCREEN_HEIGHT_OFFSET,
-            r->w,
-            r->h
-        };
-            
-        SDL_SetRenderDrawColor(renderer, r->color.r,r->color.g,r->color.b,r->color.a);
+        // Calculate screen position with bounds checking
+        int renderX = pos->x + SCREEN_WIDTH_OFFSET;
+        int renderY = pos->y + SCREEN_HEIGHT_OFFSET;
+        
+        // Vita screen bounds check
+        if (renderX < 0 || renderX > SCREEN_WIDTH || 
+            renderY < 0 || renderY > SCREEN_HEIGHT) {
+            printf("Entity %d out of bounds: %d,%d\n", e, renderX, renderY);
+            continue;
+        }
+
+        SDL_Rect rect = {renderX, renderY, r->w, r->h};
+        SDL_SetRenderDrawColor(renderer, r->color.r, r->color.g, r->color.b, r->color.a);
         SDL_RenderFillRect(renderer, &rect);
+        
+        // Debug output for player position
+        if (ecsWorld->playerTag[e].value) {
+            // printf("Player at: %d,%d (world: %d,%d offset: %d,%d)\n", 
+            //        renderX, renderY, pos->x, pos->y, 
+            //        SCREEN_WIDTH_OFFSET, SCREEN_HEIGHT_OFFSET);
+        }
     }
 }
 

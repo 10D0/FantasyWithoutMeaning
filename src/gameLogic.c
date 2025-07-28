@@ -85,3 +85,37 @@ int CalculateFrameRate(FPSCounter* counter) {
     
     return counter->fps;
 }
+
+void show_loading_screen(SDL_Renderer* renderer, float progress) {
+    // Clear screen
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    
+    // Draw progress bar
+    int barWidth = SCREEN_WIDTH * 0.7;
+    int barHeight = 30;
+    int barX = (SCREEN_WIDTH - barWidth) / 2;
+    int barY = SCREEN_HEIGHT / 2;
+    
+    // Background
+    SDL_SetRenderDrawColor(renderer, 50, 50, 50, 255);
+    SDL_Rect bgRect = {barX, barY, barWidth, barHeight};
+    SDL_RenderFillRect(renderer, &bgRect);
+    
+    // Progress
+    SDL_SetRenderDrawColor(renderer, 0, 150, 255, 255);
+    SDL_Rect progressRect = {barX, barY, (int)(barWidth * progress), barHeight};
+    SDL_RenderFillRect(renderer, &progressRect);
+    
+    // Border
+    SDL_SetRenderDrawColor(renderer, 200, 200, 200, 255);
+    SDL_RenderDrawRect(renderer, &bgRect);
+    
+    // Text (simplified)
+    if(progress > 0.3) {
+        const char* msg = progress < 0.9 ? "Generating world..." : "Finalizing...";
+        // Actual text rendering would go here (SDL_ttf)
+    }
+    
+    SDL_RenderPresent(renderer);
+}
