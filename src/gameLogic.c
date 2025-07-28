@@ -15,21 +15,17 @@
        __typeof__ (b) _b = (b); \
      _a < _b ? _a : _b; })
 
-bool can_move_to(ECSWorld *ecsWorld, EntityId e, int offsetX, int offsetY, World* voxelWorld) {
+bool can_move_to(ECSWorld *ecsWorld,EntityId e, uint32_t offsetX, uint32_t offsetY, World* voxelWorld) {
     Position *pos = &ecsWorld->position[e];
     Collider *col = &ecsWorld->collider[e];
-    //printf("pos\tx %d y %d\noffset\tx %d y %d\nborders %d %d %d %d\n",pos->x,pos->y,offsetX,offsetY,0,0,SCREEN_WIDTH,SCREEN_HEIGHT);
-    
     // Player dimensions in pixels
     const int32_t player_width = col->w;
     const int32_t player_height = col->h;
-    
     // Calculate future bounding box
     int32_t future_left = pos->x + offsetX;
     int32_t future_top = pos->y + offsetY;
     int32_t future_right = future_left + player_width;
     int32_t future_bottom = future_top + player_height;
-    
     // Convert to voxel coordinates (using floor division)
     int32_t min_voxel_x = future_left / PIXELS_PER_VOXEL;
     int32_t min_voxel_y = future_top / PIXELS_PER_VOXEL;
@@ -111,7 +107,6 @@ void show_loading_screen(SDL_Renderer* renderer, float progress) {
     SDL_SetRenderDrawColor(renderer, 200, 200, 200, 255);
     SDL_RenderDrawRect(renderer, &bgRect);
     
-    // Text (simplified)
     if(progress > 0.3) {
         const char* msg = progress < 0.9 ? "Generating world..." : "Finalizing...";
         // Actual text rendering would go here (SDL_ttf)

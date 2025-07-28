@@ -14,29 +14,25 @@
 #define DETAIL_RANGE 4*5
 #define GRAVITY 9,81 * 100
 
-#define CHUNK_SIZE 16
+#define CHUNK_SIZE 16 // in voxels
 
-// screen sizes
 #define PIXELS_PER_VOXEL 8
 
-//#define SCREEN_WIDTH_CHUNKS 10
-//#define SCREEN_HEIGHT_CHUNKS 5
-//#define SCREEN_WIDTH_VOXELS (SCREEN_WIDTH_CHUNKS * CHUNK_SIZE)
-//#define SCREEN_HEIGHT_VOXELS (SCREEN_HEIGHT_CHUNKS * CHUNK_SIZE)
-//#define SCREEN_WIDTH (SCREEN_WIDTH_VOXELS * PIXELS_PER_VOXEL)
-//#define SCREEN_HEIGHT (SCREEN_HEIGHT_VOXELS * PIXELS_PER_VOXEL)
-
-
-
-
+// width of screen (in pixels)
 extern int32_t SCREEN_WIDTH;
+// height of screen (in pixels)
 extern int32_t SCREEN_HEIGHT;
+// width of screen (in chunks)
 extern int32_t SCREEN_WIDTH_CHUNKS;
+// height of screen (in chunks)
 extern int32_t SCREEN_HEIGHT_CHUNKS;
+// width of screen (in voxels)
 extern int32_t SCREEN_WIDTH_VOXELS;
+// height of screen (in voxels)
 extern int32_t SCREEN_HEIGHT_VOXELS;
-
+// horizontal bordes offset (in pixels)
 extern int32_t SCREEN_WIDTH_OFFSET;
+// vertical bordes offset (in pixels)
 extern int32_t SCREEN_HEIGHT_OFFSET;
 
 typedef enum {

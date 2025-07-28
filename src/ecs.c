@@ -27,7 +27,8 @@ EntityId ECS_CreateEntity(ECSWorld *ecsWorld){
     return newId;
 }
 void ECS_AddComponent(ECSWorld *ecsWorld, EntityId e, void* component, COMPONENT_TYPE type){
-    if(e >=ecsWorld->count) return;
+    if(e >=ecsWorld->count) 
+        return;
     if(type == COMP_POSITION){
         ecsWorld->position[e] = *((Position*)component);
         ecsWorld->componentMasks[e] |= (1<<COMP_POSITION);

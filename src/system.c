@@ -72,43 +72,6 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 vel->dx = vel->speed;
             }
 
-            if(keys[SDL_SCANCODE_J]
-#ifdef VITA_BUILD
-            || ctrl.buttons > SCE_CTRL_TRIANGLE
-#endif
-            ) {
-                Position *pos = &ecsWorld->position[e];
-                Collider *col = &ecsWorld->collider[e];             
-
-                for (int32_t _y = pos->y - PIXELS_PER_VOXEL; _y < pos->y + col->h + 2*PIXELS_PER_VOXEL; _y+=PIXELS_PER_VOXEL
-                ) {                  
-                    int32_t _y_voxel = _y / PIXELS_PER_VOXEL;
-    
-                    if (_y_voxel < 0 || _y_voxel >= SCREEN_HEIGHT_VOXELS) continue;
-
-                    int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
-                    int32_t _y_local = _y_voxel % CHUNK_SIZE;
-                    
-                    for (int32_t _x = pos->x - PIXELS_PER_VOXEL; _x < pos->x + col->w + 2*PIXELS_PER_VOXEL; _x+=PIXELS_PER_VOXEL) {
-                        int32_t _x_voxel = _x / PIXELS_PER_VOXEL;
-                        if (_x_voxel < 0 || _x_voxel >= SCREEN_WIDTH_VOXELS) continue;
-
-                        int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
-                        int32_t _x_local = _x_voxel % CHUNK_SIZE;               
-
-                        if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
-                            _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
-
-                            Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
-
-                            chunk->voxels[_x_local][_y_local].materialType = AIR;
-                            chunk->voxels[_x_local][_y_local].is_dense = false;
-                        }
-                    }
-                }
-                modified = true;
-            }
-
             if((keys[SDL_SCANCODE_SPACE] 
 #ifdef VITA_BUILD
             || ctrl.buttons == SCE_CTRL_CROSS
@@ -152,30 +115,33 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 }
             }
 #else
-            if(SDL_GetMouseState(&x, &y) == 1){
+            Uint32 buttons = SDL_GetMouseState(&x, &y);
+            if (buttons && SDL_BUTTON(SDL_BUTTON_LEFT)) {
+                x-=SCREEN_WIDTH_OFFSET;
+                y-=SCREEN_HEIGHT_OFFSET;
                 Position *pos = &ecsWorld->position[e];
-                uint16_t breakLong = 8*PIXELS_PER_VOXEL;
-                int16_t dx = pos->x - x,
-                        dy = pos->y - y;
-                if(
-                    breakLong*breakLong <= dx*dx + dy*dy
-                )
+                Collider *col = &ecsWorld->collider[e];
+                int16_t breakLong = 8 * PIXELS_PER_VOXEL;
+                int16_t dx = (pos->x+col->w/2) - x, 
+                        dy = (pos->y+col->h/2) - y;
+                if (breakLong * breakLong <= dx * dx + dy * dy)
                     continue;
-                int32_t _x_voxel = (x-PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;
+                int32_t _x_voxel = (x) / PIXELS_PER_VOXEL;
                 int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
-                int32_t _x_local = _x_voxel % CHUNK_SIZE; 
-                int32_t _y_voxel = (y-PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;  
+                int32_t _x_local = _x_voxel % CHUNK_SIZE;
+
+                int32_t _y_voxel = (y) / PIXELS_PER_VOXEL;
                 int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
-                int32_t _y_local = _y_voxel % CHUNK_SIZE;     
+                int32_t _y_local = _y_voxel % CHUNK_SIZE;
+
                 Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
-                            chunk->voxels[_x_local][_y_local].materialType = AIR;
-                            chunk->voxels[_x_local][_y_local].is_dense = false;
-                modified = true; 
+                chunk->voxels[_x_local][_y_local].materialType = AIR;
+                chunk->voxels[_x_local][_y_local].is_dense = false;
+                modified = true;
             }
             input->space_was_pressed = input->space_pressed;
             #endif
         }
-
     } 
     return modified;         
 }

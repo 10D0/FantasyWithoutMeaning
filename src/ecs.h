@@ -4,12 +4,13 @@
 #include <iso646.h>
 #include <stdbool.h>
 #include <SDL2/SDL_pixels.h>
+#include <stdint.h>
 
 typedef unsigned int EntityId;
 #define INVALID_ENTITY ((EntityId)-1)
 
 typedef struct {
-    int x, y;
+    int16_t x, y;
 } Position;
 
 typedef struct{
@@ -23,18 +24,18 @@ typedef struct{
 
 typedef struct{
     bool isAbleToJump;
-    int jumpCount;
-    int currentJumps;
+    int8_t jumpCount;
+    int8_t currentJumps;
     float jumpForce;
 } Jump;
 
 typedef struct{
-    int w, h;
+    int16_t w, h;
     SDL_Color color;
 } Renderable;   
 
 typedef struct{
-    int w,h;
+    int16_t w,h;
 } Collider;
 
 typedef struct{
@@ -53,9 +54,9 @@ typedef struct{
     PlayerTag *playerTag;
     Jump *jump;
 
-    unsigned int *componentMasks; 
-    unsigned int count;
-    unsigned int capacity;
+    uint16_t *componentMasks; 
+    uint16_t count;
+    uint16_t capacity;
 } ECSWorld;
 
 

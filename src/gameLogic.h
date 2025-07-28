@@ -9,20 +9,20 @@
 #include "gameData.h"
 #include "system.h"
 
-static Uint32 fps_last_time = 0;
-static int frame_count = 0;
-static int fps = 0;
+static uint32_t fps_last_time = 0;
+static uint32_t frame_count = 0;
+static uint32_t fps = 0;
 
-bool can_move_to(ECSWorld *ecsWorld,EntityId e, int offsetX, int offsetY, World* voxelWorld);
+bool can_move_to(ECSWorld *ecsWorld,EntityId e, uint32_t offsetX, uint32_t offsetY, World* voxelWorld);
 
+// loading
 void show_loading_screen(SDL_Renderer* renderer, float progress);
 void update_loading_progress(float progress);
-//int CalculateFrameRate(uint32_t *current_time, uint32_t *last_time);
 
 typedef struct {
     Uint32 last_time;
-    int frame_count;
-    int fps;
+    uint32_t frame_count;
+    uint32_t fps;
 } FPSCounter;
 
 int CalculateFrameRate(FPSCounter* counter);
