@@ -8,6 +8,7 @@
 #include <SDL2/SDL_render.h>
 
 bool InputSystem(ECSWorld *escWorld, float delta_time, InputState *input, World *world);
+
 void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world);
 void RenderSystem(ECSWorld *ecsWorld,SDL_Renderer *renderer);
 void HealthSystem(ECSWorld *ecsWorld);

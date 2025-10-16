@@ -1,4 +1,3 @@
-
 #include "ecs.h"
 
 #include <stdlib.h>

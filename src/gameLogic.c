@@ -32,8 +32,8 @@ bool can_move_to(ECSWorld *ecsWorld,EntityId e, uint32_t offsetX, uint32_t offse
     int32_t max_voxel_x = (future_right + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     int32_t max_voxel_y = (future_bottom + PIXELS_PER_VOXEL - 1) / PIXELS_PER_VOXEL;
     
-    if (future_left < 0 + SCREEN_WIDTH_OFFSET || future_right > SCREEN_WIDTH - SCREEN_WIDTH_OFFSET ||
-        future_top < 0 + SCREEN_HEIGHT_OFFSET || future_bottom > SCREEN_HEIGHT - SCREEN_HEIGHT_OFFSET) {
+    if (future_left < 0 || future_right > SCREEN_WIDTH - SCREEN_WIDTH_OFFSET ||
+        future_top < 0 || future_bottom > SCREEN_HEIGHT - SCREEN_HEIGHT_OFFSET) {
         return false;
     }
     const int world_width_voxels = SCREEN_WIDTH_CHUNKS * CHUNK_SIZE;
@@ -110,7 +110,6 @@ void show_loading_screen(SDL_Renderer* renderer, float progress) {
     if(progress > 0.3) {
         const char* msg = progress < 0.9 ? "Generating world..." : "Finalizing...";
         // Actual text rendering would go here (SDL_ttf)
-    }
-    
+    }    
     SDL_RenderPresent(renderer);
 }

@@ -1,7 +1,6 @@
 #ifndef GAMEDATA_H
 #define GAMEDATA_H
 
-//#include "gameLogic.h"
 #include <stdbool.h>
 #include <SDL2/SDL_render.h>
 #include <SDL2/SDL_video.h>
@@ -12,7 +11,7 @@
 #define BASE_HEIGHT 10
 #define TERRAIN_RANGE 8*2
 #define DETAIL_RANGE 4*5
-#define GRAVITY 9,81 * 100
+#define GRAVITY 9.81f * 10.0f
 
 #define CHUNK_SIZE 16 // in voxels
 
@@ -82,6 +81,7 @@ typedef struct  {
     SDL_Texture* worldTexture;
     bool worldTextureDirty; 
 } Game;
+
 typedef struct {
     bool space_pressed;
     bool space_was_pressed;

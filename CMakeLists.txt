@@ -16,20 +16,21 @@ endif()
 project(voxels)
 
 find_package(SDL2 REQUIRED)
-add_executable(${PROJECT_NAME} 
-    src/main.c
-    src/customPerlinNoise.c
+add_executable(${PROJECT_NAME}
     src/customPerlinNoise.h
     src/ecs.h
-    src/ecs.c
     src/gameData.h
-    src/gameLogic.c
     src/gameLogic.h
-    src/system.c
     src/system.h
+
+    src/system.c
+    src/main.c
+    src/customPerlinNoise.c
+    src/gameLogic.c
+    src/ecs.c
 )
 
-target_link_libraries(${PROJECT_NAME} 
+target_link_libraries(${PROJECT_NAME}
     SDL2::SDL2
     SDL2_image
     #SDL2_ttf
@@ -43,7 +44,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
 
     set(VITA_APP_NAME "Voxels")
     set(VITA_TITLEID "VOXEL0001")
-    set(VITA_VERSION "00.01")
+    set(VITA_VERSION "00.04")
 
     # Isolate Vita build environment
     set(CMAKE_FIND_ROOT_PATH "$ENV{VITASDK}/arm-vita-eabi")
@@ -60,13 +61,13 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
     target_link_libraries(${PROJECT_NAME}
         SceDisplay_stub
         SceCtrl_stub
-        webp 
+        webp
         webpdemux
         pthread
         #freetype
         #freetype2
     )
-    target_include_directories(${PROJECT_NAME} PRIVATE 
+    target_include_directories(${PROJECT_NAME} PRIVATE
         "$ENV{VITASDK}/arm-vita-eabi/include/freetype2/freetype"
         "$ENV{VITASDK}/arm-vita-eabi/include/freetype2"
         "$ENV{VITASDK}/arm-vita-eabi/include/freetype2/freetype/config"
@@ -84,11 +85,42 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "vita.toolchain.cmake")
         FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
     )
 else() # Linux-specific setup
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
+
+    find_package(Doxygen REQUIRED)
+
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11 -g")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -g")
+
+    if(DOXYGEN_FOUND)
+        set(DOXYGEN_PROJECT_NAME "SimpleCalc")
+        set(DOXYGEN_PROJECT_NUMBER "${PROJECT_VERSION}")
+        set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/docs")
+        set(DOXYGEN_RECURSIVE YES)
+        set(DOXYGEN_EXTRACT_ALL YES)
+        set(DOXYGEN_EXTRACT_PRIVATE YES)
+        set(DOXYGEN_EXTRACT_STATIC YES)
+        set(DOXYGEN_GENERATE_HTML YES)
+        set(DOXYGEN_HAVE_DOT YES)
+        set(DOXYGEN_CALL_GRAPH YES)
+        set(DOXYGEN_CALLER_GRAPH YES)
+        set(DOXYGEN_GENERATE_LATEX NO)
+        set(DOXYGEN_FILE_PATTERNS "*.c" "*.h")
+
+        # Use modern doxygen_add_docs - pass input directories directly
+        doxygen_add_docs(docs
+            ${CMAKE_SOURCE_DIR}/src
+            COMMENT "Generating API documentation with Doxygen"
+        )
+    endif()
 
     target_compile_definitions(${PROJECT_NAME} PRIVATE LINUX_BUILD)
-    target_link_libraries(${PROJECT_NAME} 
-    
+    target_link_libraries(${PROJECT_NAME}
+
     )
 endif()
+
+target_include_directories(${PROJECT_NAME}
+    PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)

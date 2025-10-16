@@ -25,6 +25,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/ctrl.h>
 #include <freetype2/freetype/freetype.h>
+
 #endif
 
 int32_t SCREEN_WIDTH;
@@ -51,6 +52,7 @@ void draw_world(Game* game);
 void free_world(World* world);
 
 void update_world_texture(Game* game);
+
 
 void calculate_screen_segemntation();
 
@@ -85,6 +87,7 @@ int main(int argc, char **argv)
 #ifdef VITA_BUILD
 	sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 	SceCtrlData ctrl;
+    sceCtrlPeekBufferPositive(0, &ctrl, 1);
 #endif
     while (running) {
         int fps = CalculateFrameRate(&fpsCounter);
@@ -129,7 +132,7 @@ int main(int argc, char **argv)
         RenderSystem(ecsWorld,game->renderer);
 
         SDL_RenderPresent(game->renderer);
-        SDL_Delay(16); // ~60 FPS
+        //SDL_Delay(16); // ~60 FPS
     }
 #ifdef VITA_BUILD
     sceKernelExitProcess(0);
@@ -232,49 +235,92 @@ void game_init(World *world) {
 
     int w = 2 * PIXELS_PER_VOXEL;
     int h = 4 * PIXELS_PER_VOXEL;
-    int startX = SCREEN_WIDTH / 2;
-    int startY = -1;
-
-    bool found = false;
     
-    for (int y = 0; y < SCREEN_HEIGHT_VOXELS && !found; y++) {
+    bool found = false;
+    int startX = 0;
+    int startY = 0;
+    
+    for (int y = 5; y < 20 && !found; y++) {
         int pixelY = y * PIXELS_PER_VOXEL;
+        int centerX = (SCREEN_WIDTH_VOXELS / 2) * PIXELS_PER_VOXEL;
         
-        for (int offset = 0; offset < SCREEN_WIDTH_VOXELS/2 && !found; offset++) {
-            int x_left = startX/PIXELS_PER_VOXEL - offset;
-            int x_right = startX/PIXELS_PER_VOXEL + offset;
-            
-            if (x_left >= 0) {
-                if (is_position_clear(world, x_left, y, w, h)) {
-                    startX = x_left * PIXELS_PER_VOXEL;
-                    startY = pixelY;
+        if (is_position_clear(world, centerX/PIXELS_PER_VOXEL, y, w, h)) {
+            startX = centerX;
+            startY = pixelY;
+            found = true;
+            printf("Found spawn position at top center: %d, %d\n", startX, startY);
+            break;
+        }
+    }
+    
+    if (!found) {
+        printf("Top center search failed, trying systematic search...\n");
+        for (int y = 0; y < SCREEN_HEIGHT_VOXELS && !found; y++) {
+            for (int x = SCREEN_WIDTH_VOXELS / 2; x >= 0 && !found; x--) {
+                // Try left side from center
+                if (is_position_clear(world, x, y, w, h)) {
+                    startX = x * PIXELS_PER_VOXEL;
+                    startY = y * PIXELS_PER_VOXEL;
                     found = true;
+                    printf("Found spawn position at: %d, %d (voxels: %d, %d)\n", 
+                           startX, startY, x, y);
                     break;
                 }
-            }
-            
-            if (x_right < SCREEN_WIDTH_VOXELS && !found) {
-                if (is_position_clear(world, x_right, y, w, h)) {
-                    startX = x_right * PIXELS_PER_VOXEL;
-                    startY = pixelY;
+                // Try right side from center
+                int rightX = SCREEN_WIDTH_VOXELS - 1 - x;
+                if (is_position_clear(world, rightX, y, w, h)) {
+                    startX = rightX * PIXELS_PER_VOXEL;
+                    startY = y * PIXELS_PER_VOXEL;
                     found = true;
+                    printf("Found spawn position at: %d, %d (voxels: %d, %d)\n", 
+                           startX, startY, rightX, y);
                     break;
                 }
             }
         }
     }
+    
+    if (!found) {
+        printf("No clear position found, using forced position\n");
+        // Clear a 3x6 area at a safe location
+        int forceX = SCREEN_WIDTH_VOXELS / 2;
+        int forceY = 10;
+        
+        // Clear area around spawn point
+        for (int dy = -2; dy <= 3; dy++) {
+            for (int dx = -1; dx <= 2; dx++) {
+                int clearX = forceX + dx;
+                int clearY = forceY + dy;
+                if (clearX >= 0 && clearX < SCREEN_WIDTH_VOXELS && 
+                    clearY >= 0 && clearY < SCREEN_HEIGHT_VOXELS) {
+                    int chunkX = clearX / CHUNK_SIZE;
+                    int chunkY = clearY / CHUNK_SIZE;
+                    int localX = clearX % CHUNK_SIZE;
+                    int localY = clearY % CHUNK_SIZE;
+                    
+                    world->chunks[chunkY][chunkX]->voxels[localX][localY].materialType = AIR;
+                    world->chunks[chunkY][chunkX]->voxels[localX][localY].is_dense = false;
+                }
+            }
+        }
+        
+        startX = forceX * PIXELS_PER_VOXEL;
+        startY = forceY * PIXELS_PER_VOXEL;
+        found = true;
+        printf("Using forced spawn position: %d, %d\n", startX, startY);
+    }
 
-    if (startY == -1) {
-        startX = SCREEN_WIDTH / 2;
-        startY = 2 * PIXELS_PER_VOXEL;
-        printf("Warning: Using fallback player position\n");
+    if (!found) {
+        startX = (SCREEN_WIDTH_VOXELS / 2) * PIXELS_PER_VOXEL;
+        startY = 5 * PIXELS_PER_VOXEL;
+        printf("Using fallback spawn position: %d, %d\n", startX, startY);
     }
 
     // Add components to player entity
     ECS_AddComponent(ecsWorld, player, &(Position){.x = startX, .y = startY}, COMP_POSITION);
     ECS_AddComponent(ecsWorld, player, &(Velocity){.speed = PIXELS_PER_VOXEL * 2}, COMP_VELOCITY);
     ECS_AddComponent(ecsWorld, player, 
-        &(Renderable){.w = w, .h = h, .color = {255, 255, 255, 255}}, 
+        &(Renderable){.w = w, .h = h, .color = {255, 0, 0, 255}},  // Red color for visibility
         COMP_RENDERABLE);
     ECS_AddComponent(ecsWorld, player, 
         &(Collider){.w = w, .h = h}, 
@@ -284,12 +330,15 @@ void game_init(World *world) {
         &(Jump){
             .currentJumps = 0,
             .jumpCount = 2,
-            .jumpForce = PIXELS_PER_VOXEL * 10,
+            .jumpForce = GRAVITY*1.5,
             .isAbleToJump = true
         },
         COMP_JUMP);
+    ECS_AddComponent(ecsWorld, player, 
+        &(Health){.health = 100, .max_health = 100}, 
+        COMP_HEALTH);
     
-    printf("Player created at %d, %d\n", startX, startY);
+    printf("Player created at %d, %d (success: %s)\n", startX, startY, found ? "true" : "false");
 }
 
 bool is_position_clear(World *world, uint32_t x_vox, uint32_t y_vox, uint32_t w_px, uint32_t h_px) {
@@ -319,6 +368,7 @@ bool is_position_clear(World *world, uint32_t x_vox, uint32_t y_vox, uint32_t w_
     
     return true;
 }
+
 void sdl_cleanup(Game *game, uint32_t exit_status){
     printf("%s","Cleaning memory...\n");
     free_world(game->world);
@@ -329,20 +379,6 @@ void sdl_cleanup(Game *game, uint32_t exit_status){
     printf("Cleaned\n");
     exit(exit_status);
 }
-
-typedef struct{
-    uint32_t chunksLoaded;
-    uint32_t maxChunks;
-} WorldLoading;
-
-typedef struct {
-    uint32_t thread_id;
-    SDL_mutex *task_mutex;
-    uint32_t xStart, xEnd, yStart, yEnd;
-    World *world;
-    WorldLoading *loading;
-} ThreadData;
-
 
 int GenerateWorldsChunks(void* data){
     ThreadData* thread_data = (ThreadData*)data;

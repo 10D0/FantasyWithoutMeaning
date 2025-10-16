@@ -42,7 +42,6 @@ typedef struct{
     bool value;
 } PlayerTag;
 
-
 typedef struct{
     EntityId *entities;
 
@@ -58,7 +57,6 @@ typedef struct{
     uint16_t count;
     uint16_t capacity;
 } ECSWorld;
-
 
 typedef enum {
     COMP_POSITION = 0,

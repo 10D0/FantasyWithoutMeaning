@@ -15,7 +15,6 @@
 #ifdef VITA_BUILD
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
-
 #endif
 
 bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World *world){
@@ -23,58 +22,72 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
 #ifdef VITA_BUILD
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
     SceCtrlData ctrl;
+    sceCtrlPeekBufferPositive(0, &ctrl, 1);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, 1);
 	sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
-    SceTouchData touch;
-    int port;
+    SceTouchData touch[SCE_TOUCH_PORT_MAX_NUM];
+    int port,i;
 #endif
     static bool space_was_pressed = false;
     bool space_is_pressed = false;
-    for(int32_t i = 0; i<ecsWorld->count; ++i){
-        EntityId e = ecsWorld->entities[i];
+    for(int32_t it = 0; it<ecsWorld->count; ++it){
+        EntityId e = ecsWorld->entities[it];
         if(ecsWorld->playerTag[e].value){
             const Uint8 *keys = SDL_GetKeyboardState(NULL);
             input->space_was_pressed = input->space_pressed;
-            input->space_pressed = keys[SDL_SCANCODE_SPACE];
-            space_is_pressed = keys[SDL_SCANCODE_SPACE];
+#ifdef VITA_BUILD
+input->space_pressed = ctrl.buttons & SCE_CTRL_CROSS;
+#else
+input->space_pressed = keys[SDL_SCANCODE_SPACE];
+#endif
 
             Velocity *vel = &ecsWorld->velocity[e];
             vel->dx = 0; 
-            if(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]
-#ifdef VITA_BUILD
-            || ctrl.ly > 0xDF
+            if(
+#ifndef VITA_BUILD
+                keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]
+#else
+            ctrl.ly > 0xDF
 #endif
             ) {
                 vel->dy = vel->speed;
             }       
 
-            if(keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]
-#ifdef VITA_BUILD
-            || ctrl.ly < 0x20
+            if(
+#ifndef VITA_BUILD
+                keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]
+#else
+            ctrl.ly < 0x20
 #endif
             ) {
                 vel->dy = -vel->speed;
             }
 
-            if(keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]
-#ifdef VITA_BUILD
-            || ctrl.lx < 0x20
+            if(
+#ifndef VITA_BUILD
+                keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]
+#else
+            ctrl.lx < 0x20
 #endif
             ) {
                 vel->dx = -vel->speed;
             }
 
-            if(keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]
-#ifdef VITA_BUILD
-            || ctrl.lx > 0xDF
+            if(
+#ifndef VITA_BUILD
+                keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]
+#else
+            ctrl.lx > 0xDF
 #endif
             ) {
                 vel->dx = vel->speed;
             }
 
-            if((keys[SDL_SCANCODE_SPACE] 
-#ifdef VITA_BUILD
-            || ctrl.buttons == SCE_CTRL_CROSS
+            if((
+#ifndef VITA_BUILD
+                keys[SDL_SCANCODE_SPACE] 
+#else
+ctrl.buttons & SCE_CTRL_CROSS
 #endif
             ) && input->space_pressed && !input->space_was_pressed) {
                 Jump *jump = &ecsWorld->jump[e];
@@ -88,30 +101,34 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
             }
             int x,y;
 #ifdef VITA_BUILD
-            if(sceTouchPeek(SCE_TOUCH_PORT_FRONT, &touch, 1) >= 0 && touch.reportNum > 0) {
-                x = touch.report[0].x;
-                y = touch.report[0].y;
-                uint16_t breakLong = 8*PIXELS_PER_VOXEL;
-                Position *pos = &ecsWorld->position[e];
-                int16_t dx = pos->x - x;
-                int16_t dy = pos->y - y;
-                if(breakLong*breakLong <= dx*dx + dy*dy) {
-                    continue;  // Skip if too far
-                }
-                
-                int32_t _x_voxel = (x - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;
-                int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
-                int32_t _x_local = _x_voxel % CHUNK_SIZE; 
-                int32_t _y_voxel = (y - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;  
-                int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
-                int32_t _y_local = _y_voxel % CHUNK_SIZE;
-                
-                if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
-                    _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
-                    Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
-                    chunk->voxels[_x_local][_y_local].materialType = AIR;
-                    chunk->voxels[_x_local][_y_local].is_dense = false;
-                    modified = true; 
+            for(int port = 0; port < SCE_TOUCH_PORT_MAX_NUM; port++) {
+                sceTouchPeek(port, &touch[port], 1);
+                for(i = 0; i < SCE_TOUCH_MAX_REPORT; i++){
+                    x = (touch[port].report[i].x*SCREEN_WIDTH)/1920; // touch coordinates 0 - 1920
+                    y = (touch[port].report[i].y*SCREEN_HEIGHT)/1088; // 0 - 1088
+                    x-=SCREEN_WIDTH_OFFSET;
+                    y-=SCREEN_HEIGHT_OFFSET;
+                    uint16_t breakLong = 8*PIXELS_PER_VOXEL;
+                    Position *pos = &ecsWorld->position[e];
+                    Collider *col = &ecsWorld->collider[e];
+                    int16_t dx = pos->x - x;
+                    int16_t dy = pos->y - y;
+                    if(breakLong*breakLong <= dx*dx + dy*dy) {
+                        continue;  // Skip if too far
+                    }
+                    int32_t _x_voxel = (x - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;
+                    int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
+                    int32_t _x_local = _x_voxel % CHUNK_SIZE; 
+                    int32_t _y_voxel = (y - PIXELS_PER_VOXEL/2) / PIXELS_PER_VOXEL;  
+                    int32_t _y_chunk = _y_voxel / CHUNK_SIZE;
+                    int32_t _y_local = _y_voxel % CHUNK_SIZE;
+                    if (_x_chunk >= 0 && _x_chunk < SCREEN_WIDTH_CHUNKS &&
+                        _y_chunk >= 0 && _y_chunk < SCREEN_HEIGHT_CHUNKS) {
+                        Chunk *chunk = world->chunks[_y_chunk][_x_chunk];
+                        chunk->voxels[_x_local][_y_local].materialType = AIR;
+                        chunk->voxels[_x_local][_y_local].is_dense = false;
+                        modified = true; 
+                    }
                 }
             }
 #else
@@ -124,8 +141,9 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 int16_t breakLong = 8 * PIXELS_PER_VOXEL;
                 int16_t dx = (pos->x+col->w/2) - x, 
                         dy = (pos->y+col->h/2) - y;
-                if (breakLong * breakLong <= dx * dx + dy * dy)
+                if (breakLong * breakLong <= dx * dx + dy * dy){
                     continue;
+                }
                 int32_t _x_voxel = (x) / PIXELS_PER_VOXEL;
                 int32_t _x_chunk = _x_voxel / CHUNK_SIZE;
                 int32_t _x_local = _x_voxel % CHUNK_SIZE;
@@ -140,7 +158,7 @@ bool InputSystem(ECSWorld *ecsWorld, float delta_time, InputState *input, World 
                 modified = true;
             }
             input->space_was_pressed = input->space_pressed;
-            #endif
+#endif
         }
     } 
     return modified;         
@@ -166,6 +184,7 @@ void PhysicSystem(ECSWorld *ecsWorld, float delta_time, World *world) {
                 newX = pos->x + step;
                 if (!can_move_to(ecsWorld, e, step, 0, world)) {
                     newX -= sign;
+                    vel->dx=0;
                     break;
                 }
             }
@@ -226,13 +245,6 @@ void RenderSystem(ECSWorld *ecsWorld, SDL_Renderer *renderer) {
         SDL_Rect rect = {renderX, renderY, r->w, r->h};
         SDL_SetRenderDrawColor(renderer, r->color.r, r->color.g, r->color.b, r->color.a);
         SDL_RenderFillRect(renderer, &rect);
-        
-        // Debug output for player position
-        if (ecsWorld->playerTag[e].value) {
-            // printf("Player at: %d,%d (world: %d,%d offset: %d,%d)\n", 
-            //        renderX, renderY, pos->x, pos->y, 
-            //        SCREEN_WIDTH_OFFSET, SCREEN_HEIGHT_OFFSET);
-        }
     }
 }
 

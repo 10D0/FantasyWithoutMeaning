@@ -1,6 +1,7 @@
 #ifndef GAMELOGIC_H
 #define GAMELOGIC_H
 
+#include <SDL2/SDL_mutex.h>
 #include <SDL2/SDL_render.h>
 #include <SDL2/SDL_video.h>
 
@@ -24,6 +25,19 @@ typedef struct {
     uint32_t frame_count;
     uint32_t fps;
 } FPSCounter;
+
+typedef struct{
+    uint32_t chunksLoaded;
+    uint32_t maxChunks;
+} WorldLoading;
+
+typedef struct {
+    uint32_t thread_id;
+    SDL_mutex *task_mutex;
+    uint32_t xStart, xEnd, yStart, yEnd;
+    World *world;
+    WorldLoading *loading;
+} ThreadData;
 
 int CalculateFrameRate(FPSCounter* counter);
 
